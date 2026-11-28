@@ -3,10 +3,10 @@ import { ELEMENT_NAMES, ELEMENTS, ELEMENT_KE, ELEMENT_SHENG } from '../game/conf
 import type { ElementId } from '../game/elements';
 import { inviteUrl, RelayClient, roomFromUrl } from '../net/relay';
 import { ARENA, cells, costOf, cpuFormation, cpuMove, MODELS, resolveRound, ROLES, sample, staminaOf, startTeam, validFormation, verdict } from './rules';
-import type { Formation, Move, Pulse, Team, UnitSpec, Verdict } from './rules';
+import type { Formation, Move, Team, UnitSpec, Verdict } from './rules';
+import { showClash, unlockClashAudio } from './clash';
 
 const PROTOCOL = 'pate-arena-1';
-const ANIMATION_MS = 640;
 const app = document.querySelector<HTMLElement>('#app')!;
 const relay = new RelayClient();
 const rowNames = ['前列', '中列', '後列'];
@@ -39,7 +39,7 @@ function rosterCell(unit: Formation[number] | Team[number], i: number, editable:
   const content = unit && model ? `
     <span class="pate" aria-hidden="true"><i></i><b></b></span>
     <span class="unit-name">${ELEMENT_NAMES[unit.element]}・${ROLES[unit.role].name}</span>
-    <small>${rested ? '休憩中' : stamina === null ? model.name : `体力 ${stamina}`}</small>` : '<span class="empty" aria-hidden="true">＋</span>';
+    <small>${rested ? '置物' : stamina === null ? model.name : `体力 ${stamina}`}</small>` : '<span class="empty" aria-hidden="true">＋</span>';
   const cls = `cell ${unit?.element ?? 'empty-cell'} ${rested ? 'rested' : ''} ${editable && i === chosen ? 'chosen' : ''}`;
   const title = `${rowNames[Math.floor(i / ARENA.columns)]}${(i % ARENA.columns) + 1} ${unit ? ELEMENT_NAMES[unit.element] + 'の' + ROLES[unit.role].name : '空き'}`;
   return editable ? `<button class="${cls}" data-cell="${i}" aria-label="${title}" aria-pressed="${i === chosen}" ${locked ? 'disabled' : ''}>${content}</button>` :
@@ -94,7 +94,7 @@ function battle(): string {
   const disabled = animating || localMove !== null;
   return `<section class="sheet combat"><div class="bar"><h2>${title}</h2><span>${solo ? 'CPU' : '相手'}の体力 ${staminaOf(foe)}</span></div>
     ${board(foe, 'foe', false, true)}
-    <div class="divider" aria-live="polite">${lastExchange || '両者が選ぶと、同時に波を放ちます。'}</div>
+    <div class="divider" aria-live="polite">${lastExchange || '両者が選ぶと、前線のパテが歩み寄ります。'}</div>
     ${board(self, 'self')}
     <div class="bar footer"><span>あなたの体力 ${staminaOf(self)}</span>
       ${mode === 'over' ? '<button class="primary" data-action="home">タイトルへ</button>' : `<div class="controls">
@@ -112,7 +112,7 @@ function render(): void {
     <p class="status" role="status"></p>
     ${mode === 'over' ? '' : `<details><summary>あそびかた</summary>
       <p>前衛は前列、中距離は中列から波を放つ。後列の支援は同じ筋にいる味方を相生で強化する。役割が違っても、前列にいると小さな波を放てる。</p>
-      <p>隊列を回すと、中列 → 前列、後列 → 中列、前列 → 後列へ移る。体力が尽きたパテは休憩。全員が休憩するか、${ARENA.rounds}巡目の残り体力で決着。</p>
+      <p>隊列を回すと、中列 → 前列、後列 → 中列、前列 → 後列へ移る。体力が尽きたパテは置物になる。全員が置物になるか、${ARENA.rounds}巡目の残り体力で決着。</p>
       <p>相克（波が強い組み合わせ）<br>${cycle(ELEMENT_KE)}</p><p>相生（支援が効く組み合わせ）<br>${cycle(ELEMENT_SHENG)}</p>
     </details>`}
     ${opponent || relay.room ? '<button class="leave" data-action="home">ルームから出る</button>' : solo && mode === 'build' ? '<button class="leave" data-action="home">タイトルへ</button>' : ''}`;
@@ -208,42 +208,22 @@ function tryResolve(): void {
   exchange(picked);
 }
 
-function showWaves(waves: Pulse[], from: string, to: string): void {
-  for (const [i, wave] of waves.entries()) {
-    const origin = document.getElementById(`${from}-${wave.from}`)?.getBoundingClientRect();
-    const target = document.getElementById(`${to}-${wave.to}`)?.getBoundingClientRect();
-    if (!origin || !target) continue;
-    const dot = document.createElement('span');
-    dot.className = `wave ${wave.element}${wave.boosted ? ' boosted' : ''}`;
-    dot.style.left = `${origin.x + origin.width / 2}px`;
-    dot.style.top = `${origin.y + origin.height / 2}px`;
-    dot.setAttribute('aria-hidden', 'true');
-    document.body.append(dot);
-    const animation = dot.animate([
-      { opacity: 0, transform: 'translate(-50%, -50%) scale(.5)' },
-      { opacity: 1, offset: 0.24 },
-      { opacity: 0, transform: `translate(${target.x + target.width / 2 - origin.x - origin.width / 2}px, ${target.y + target.height / 2 - origin.y - origin.height / 2}px) scale(1.5)` },
-    ], { duration: 400, delay: i * 23, easing: 'ease-out' });
-    void animation.finished.then(() => dot.remove(), () => dot.remove());
-  }
-}
-
 function exchange(picked: [Move, Move]): void {
   const outcome = resolveRound(teams, picked);
   const winner = verdict(outcome.next, round);
   round++;
   moves = [null, null];
   const jp = (move: Move) => move === 'hold' ? '維持' : '交代';
-  lastExchange = `あなた ${jp(picked[mine()])} ／ 相手 ${jp(picked[rival()])}`;
+  const choices = `あなた ${jp(picked[mine()])} ／ 相手 ${jp(picked[rival()])}`;
+  lastExchange = choices;
   teams = outcome.arranged;
   animating = true;
   status = '';
   render();
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    showWaves(outcome.waves[mine()], 'self', 'foe');
-    showWaves(outcome.waves[rival()], 'foe', 'self');
-  }
+  const duration = showClash(teams[mine()], teams[rival()], [outcome.waves[mine()], outcome.waves[rival()]]);
   window.setTimeout(() => {
+    const loss = (side: number) => staminaOf(outcome.arranged[side]) - staminaOf(outcome.next[side]);
+    lastExchange = `${choices}　体力 −${loss(mine())} / −${loss(rival())}`;
     teams = outcome.next;
     localMove = null;
     animating = false;
@@ -253,7 +233,7 @@ function exchange(picked: [Move, Move]): void {
     }
     render();
     if (!solo && (relay.status !== 'open' || !relay.members.some((m) => m.id === opponent))) disconnect();
-  }, ANIMATION_MS);
+  }, duration);
 }
 
 type Message = { arena?: string; kind?: string; guest?: number; formation?: unknown; teams?: unknown; moves?: unknown; round?: number; move?: unknown };
@@ -336,6 +316,7 @@ app.addEventListener('click', (event) => {
       else { formation = next; status = ''; render(); }
     }
     if (action === 'ready' && formation.length === cells && validFormation(formation)) {
+      unlockClashAudio();
       locked = true;
       setup[mine()] = [...formation];
       status = '相手の編成を待っています。';
@@ -346,6 +327,7 @@ app.addEventListener('click', (event) => {
     }
   }
   if (mode === 'play' && !animating && !localMove && isMove(action)) {
+    unlockClashAudio();
     localMove = action;
     status = '相手の選択を待っています。';
     render();
