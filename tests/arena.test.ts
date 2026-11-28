@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, cells, costOf, resolveRound, sample, startTeam, validFormation, verdict } from '../src/arena/rules';
+import { ARENA, cells, costOf, cpuFormation, cpuMove, resolveRound, sample, startTeam, validFormation, verdict } from '../src/arena/rules';
 import type { Formation, UnitSpec } from '../src/arena/rules';
 
 function formation(units: Record<number, UnitSpec>): Formation {
@@ -10,6 +10,13 @@ const fire: UnitSpec = { role: 'guard', element: 'fire', model: 'basic' };
 const water: UnitSpec = { ...fire, element: 'water' };
 
 describe('パテ隊列戦', () => {
+  it('CPUも予算18以内で組み、前に出すと有利なときは隊列を回す', () => {
+    const cpu = cpuFormation();
+    expect(validFormation(cpu)).toBe(true);
+    expect(cpu.filter(Boolean)).toHaveLength(6);
+    expect(cpuMove([startTeam(formation({ 0: fire })), startTeam(formation({ 4: water }))])).toBe('rotate');
+  });
+
   it('コスト18でふつうのパテ9体と精鋭6体の両方を編成できる', () => {
     const basic = sample();
     const elite: Formation = basic.map((unit, i) => unit && i < 8 ? { ...unit, model: 'elite' } : null);

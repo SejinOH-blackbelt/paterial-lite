@@ -85,6 +85,19 @@ export function resolveRound(teams: [Team, Team], moves: [Move, Move]) {
 
 export const staminaOf = (team: Team) => team.reduce((sum, unit) => sum + (unit?.stamina ?? 0), 0);
 
+export function cpuFormation(): Formation {
+  return sample().map((unit, i) => unit && [0, 1, 4, 6, 8, 10].includes(i) ? { ...unit, model: 'elite' } : null);
+}
+
+/** 人の今の選択を知らずに、維持・交代の両方を想定して次の手を選ぶ。 */
+export function cpuMove(teams: [Team, Team]): Move {
+  const score = (move: Move) => (['hold', 'rotate'] as const).reduce((total, human) => {
+    const { next } = resolveRound(teams, [human, move]);
+    return total + staminaOf(next[1]) - staminaOf(next[0]);
+  }, 0);
+  return score('rotate') > score('hold') ? 'rotate' : 'hold';
+}
+
 export function verdict(teams: [Team, Team], round: number): Verdict | null {
   const [a, b] = teams.map(staminaOf);
   if (a > 0 && b > 0 && round < ARENA.rounds) return null;

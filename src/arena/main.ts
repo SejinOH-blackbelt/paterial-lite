@@ -2,7 +2,7 @@ import './style.css';
 import { ELEMENT_NAMES, ELEMENTS, ELEMENT_KE, ELEMENT_SHENG } from '../game/config';
 import type { ElementId } from '../game/elements';
 import { inviteUrl, RelayClient, roomFromUrl } from '../net/relay';
-import { ARENA, cells, costOf, MODELS, resolveRound, ROLES, sample, staminaOf, startTeam, validFormation, verdict } from './rules';
+import { ARENA, cells, costOf, cpuFormation, cpuMove, MODELS, resolveRound, ROLES, sample, staminaOf, startTeam, validFormation, verdict } from './rules';
 import type { Formation, Move, Pulse, Team, UnitSpec, Verdict } from './rules';
 
 const PROTOCOL = 'pate-arena-1';
@@ -26,8 +26,9 @@ let localMove: Move | null = null;
 let round = 1;
 let result: Verdict = 'draw';
 let animating = false;
+let solo = false;
 let lastExchange = '';
-const mine = () => relay.isHost ? 0 : 1;
+const mine = () => solo || relay.isHost ? 0 : 1;
 const rival = () => 1 - mine();
 const send = (message: object) => relay.send(opponent, { arena: PROTOCOL, ...message });
 
@@ -62,8 +63,9 @@ function lobby(): string {
     <input class="invite" aria-label="招待リンク" readonly value="${inviteUrl(relay.room).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}">
     ${relay.isHost ? `<button class="primary" data-action="start" ${opponent && !connecting ? '' : 'disabled'}>編成へ</button>` : ''}
     <p>2人で対戦します。</p></section>`;
-  return `<section class="sheet lobby"><h2>友達と対戦</h2>
-    <button class="primary" data-action="create" ${connecting ? 'disabled' : ''}>ルームを作る</button>
+  return `<section class="sheet lobby"><button class="primary" data-action="cpu" ${connecting ? 'disabled' : ''}>CPUと対戦</button>
+    <h2>友達と対戦</h2>
+    <button data-action="create" ${connecting ? 'disabled' : ''}>ルームを作る</button>
     <form id="join"><input id="code" aria-label="合言葉" placeholder="合言葉" maxlength="4" autocomplete="off" required>
     <button ${connecting ? 'disabled' : ''}>入る</button></form>
   </section>`;
@@ -90,7 +92,7 @@ function battle(): string {
   const visibleRound = animating ? round - 1 : round;
   const title = mode === 'over' ? result === 'draw' ? '引き分け' : result === mine() ? 'あなたの勝ち！' : '相手の勝ち！' : `第 ${Math.min(visibleRound, ARENA.rounds)} / ${ARENA.rounds} 巡`;
   const disabled = animating || localMove !== null;
-  return `<section class="sheet combat"><div class="bar"><h2>${title}</h2><span>相手の体力 ${staminaOf(foe)}</span></div>
+  return `<section class="sheet combat"><div class="bar"><h2>${title}</h2><span>${solo ? 'CPU' : '相手'}の体力 ${staminaOf(foe)}</span></div>
     ${board(foe, 'foe', false, true)}
     <div class="divider" aria-live="polite">${lastExchange || '両者が選ぶと、同時に波を放ちます。'}</div>
     ${board(self, 'self')}
@@ -113,7 +115,7 @@ function render(): void {
       <p>隊列を回すと、中列 → 前列、後列 → 中列、前列 → 後列へ移る。体力が尽きたパテは休憩。全員が休憩するか、${ARENA.rounds}巡目の残り体力で決着。</p>
       <p>相克（波が強い組み合わせ）<br>${cycle(ELEMENT_KE)}</p><p>相生（支援が効く組み合わせ）<br>${cycle(ELEMENT_SHENG)}</p>
     </details>`}
-    ${opponent || relay.room ? '<button class="leave" data-action="home">ルームから出る</button>' : ''}`;
+    ${opponent || relay.room ? '<button class="leave" data-action="home">ルームから出る</button>' : solo && mode === 'build' ? '<button class="leave" data-action="home">タイトルへ</button>' : ''}`;
   app.querySelector('.status')!.textContent = status;
 }
 
@@ -250,7 +252,7 @@ function exchange(picked: [Move, Move]): void {
       mode = 'over';
     }
     render();
-    if (relay.status !== 'open' || !relay.members.some((m) => m.id === opponent)) disconnect();
+    if (!solo && (relay.status !== 'open' || !relay.members.some((m) => m.id === opponent))) disconnect();
   }, ANIMATION_MS);
 }
 
@@ -303,6 +305,10 @@ app.addEventListener('click', (event) => {
   if (!hit || hit.disabled) return;
   const action = hit.dataset.action;
   if (action === 'home') location.href = location.pathname + (new URLSearchParams(location.search).has('relay') ? `?relay=${encodeURIComponent(new URLSearchParams(location.search).get('relay')!)}` : '');
+  if (action === 'cpu' && !connecting && !relay.room) {
+    solo = true;
+    enterBuilder();
+  }
   if (action === 'create') void connect();
   if (action === 'start') {
     connecting = true;
@@ -334,7 +340,8 @@ app.addEventListener('click', (event) => {
       setup[mine()] = [...formation];
       status = '相手の編成を待っています。';
       render();
-      if (relay.isHost) tryBegin();
+      if (solo) begin(formation, cpuFormation());
+      else if (relay.isHost) tryBegin();
       else send({ kind: 'formation', formation });
     }
   }
@@ -342,7 +349,8 @@ app.addEventListener('click', (event) => {
     localMove = action;
     status = '相手の選択を待っています。';
     render();
-    if (relay.isHost) { moves[0] = action; tryResolve(); }
+    if (solo) exchange([action, cpuMove(teams)]);
+    else if (relay.isHost) { moves[0] = action; tryResolve(); }
     else send({ kind: 'move', round, move: action });
   }
 });
