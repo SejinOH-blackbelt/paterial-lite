@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   build: {
+    rolldownOptions: { input: ['index.html', 'arena/index.html'] },
     // ロゴなどの小さな画像は、プログラムの中に埋め込む（ファイル1つで動く試遊ページにするため）
     assetsInlineLimit: 200_000,
   },
