@@ -26,6 +26,8 @@ export function preloadPateArt(scene: Phaser.Scene): void {
 export const accessoryFrame = {
   redKerchief: 1, strawHat: 2, bowScarf: 4, pomCap: 5, dotScarf: 0,
   beret: 3, stripeScarf: 11, headband: 10, topHat: 6, catCap: 12, crown: 0,
+  // 飾りなし：見本に小物のない絵がまだないので、仮にいちばん控えめな星の絵を使う（Codex に小物なしの絵を頼む）
+  plain: 0,
 } satisfies Record<HeadPart, number>;
 
 export interface ArtDirection { row: number; mirror: boolean }

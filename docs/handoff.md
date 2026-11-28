@@ -10,6 +10,7 @@ Nov 27, 2026 時点。別の環境で作業を続けるためのメモです。
 
 ## 1. いまの状態（Nov 28 時点）
 
+- **パテの絵を Codex の採用イラストに差し替えた（Nov 29）**：`src/assets/pates/*.webp`（エレメントごとに、正面・左斜め前・左斜め後ろ × 小物13種）。`src/scenes/pateArt.ts`。おじぎ・王家の体・飾りなしは、そのまま残した。まだのこと：①「飾りなし（プレーン）」の絵がないので、仮に星の小物の絵を使っている ②王様（王家の体・エレメントなし）は前の素のハニワの絵のまま。どちらも Codex に描き足しを頼む。
 - **パテの初期デザイン（採用）**：現行の5エレメントの体と穴の目・口を生かし、小物をひとりひとつ付ける。採用見本は [火](concept/accessories/fire.png)・[水](concept/accessories/water.png)・[土](concept/accessories/earth.png)・[風](concept/accessories/wind.png)・[雷](concept/accessories/thunder.png)。各シートは上段が星、スカーフ、麦わら帽子、金縁・黒レンズのバイザー、蝶ネクタイ。中段がヘッドセット、ポシェット、巻物、ミトン、鈴。下段がピクセル風サングラス、ネクタイ、頭のリボン。ゲーム用の画像は src/assets/pates/ に保存。正面・左斜め前・左斜め後ろの3方向を描き、右向きは左右反転で表示する。通常の席では13種の小物のうち10種を使用。
 
 - 公開中：https://sejinoh-blackbelt.github.io/paterial-lite/ （main に push すると GitHub Actions がテスト → ビルド → GitHub Pages に公開。テストが1つでも落ちたら公開されない）
