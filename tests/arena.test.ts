@@ -48,4 +48,27 @@ describe('パテ隊列戦', () => {
     expect(resolveRound([a, b], ['hold', 'hold']).waves[0][0]).toMatchObject({ power: 3, boosted: false });
     expect(verdict([a, b], ARENA.rounds)).toBe('draw');
   });
+
+  it('正面が空くと前衛は隣、中距離は同じ筋の後列、射手は斜め後ろを選ぶ', () => {
+    const attackers = startTeam(formation({ 1: fire, 5: { ...fire, role: 'ranged' }, 9: { ...fire, role: 'diagonal' } }));
+    const withFront = startTeam(formation({ 1: water, 0: water, 9: water, 10: water }));
+    const open = startTeam(formation({ 0: water, 9: water, 10: water }));
+    expect(resolveRound([attackers, withFront], ['hold', 'hold']).waves[0].map((p) => p.to)).toEqual([1, 1, 1]);
+    expect(resolveRound([attackers, open], ['hold', 'hold']).waves[0].map((p) => p.to)).toEqual([0, 9, 10]);
+    const wrongRows = startTeam(formation({ 0: { ...fire, role: 'diagonal' }, 4: fire }));
+    expect(resolveRound([wrongRows, withFront], ['hold', 'hold']).waves[0]).toEqual([]);
+  });
+
+  it('後列の置物がマスをふさぎ、前列の置物と他のパテは空いたマスを回る', () => {
+    const attackers = startTeam(formation({ 0: water, 5: { ...water, role: 'ranged', model: 'elite' } }));
+    const targets = startTeam(formation({ 0: fire, 4: { ...fire, role: 'ranged' }, 9: { ...fire, role: 'support' } }));
+    targets[9]!.stamina = 2;
+    const exchange = resolveRound([attackers, targets], ['hold', 'hold']);
+    expect(exchange.next[1][0]).toMatchObject({ stamina: 0, blocksCell: false });
+    expect(exchange.next[1][9]).toMatchObject({ stamina: 0, blocksCell: true });
+    const assembled = resolveRound(exchange.next, ['hold', 'rotate']).arranged[1];
+    expect(assembled[9]).toBe(exchange.next[1][9]);
+    expect(assembled[8]).toBe(exchange.next[1][0]);
+    expect(assembled[0]).toBe(exchange.next[1][4]);
+  });
 });

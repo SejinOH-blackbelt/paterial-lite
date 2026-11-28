@@ -2,11 +2,11 @@ import './style.css';
 import { ELEMENT_NAMES, ELEMENTS, ELEMENT_KE, ELEMENT_SHENG } from '../game/config';
 import type { ElementId } from '../game/elements';
 import { inviteUrl, RelayClient, roomFromUrl } from '../net/relay';
-import { ARENA, cells, costOf, cpuFormation, cpuMove, MODELS, resolveRound, ROLES, sample, staminaOf, startTeam, validFormation, verdict } from './rules';
+import { ARENA, cells, costOf, cpuFormation, cpuMove, MODELS, resolveRound, ROLES, rowOf, sample, staminaOf, startTeam, validFormation, verdict } from './rules';
 import type { Formation, Move, Team, UnitSpec, Verdict } from './rules';
 import { showClash, unlockClashAudio } from './clash';
 
-const PROTOCOL = 'pate-arena-1';
+const PROTOCOL = 'pate-arena-2';
 const app = document.querySelector<HTMLElement>('#app')!;
 const relay = new RelayClient();
 const rowNames = ['前列', '中列', '後列'];
@@ -36,11 +36,13 @@ function rosterCell(unit: Formation[number] | Team[number], i: number, editable:
   const model = unit && MODELS[unit.model];
   const stamina = unit && 'stamina' in unit ? Number(unit.stamina) : null;
   const rested = stamina === 0;
+  const blocked = unit && 'blocksCell' in unit && unit.blocksCell;
+  const idle = !!unit && ROLES[unit.role].row !== rowOf(i);
   const content = unit && model ? `
     <span class="pate" aria-hidden="true"><i></i><b></b></span>
     <span class="unit-name">${ELEMENT_NAMES[unit.element]}・${ROLES[unit.role].name}</span>
-    <small>${rested ? '置物' : stamina === null ? model.name : `体力 ${stamina}`}</small>` : '<span class="empty" aria-hidden="true">＋</span>';
-  const cls = `cell ${unit?.element ?? 'empty-cell'} ${rested ? 'rested' : ''} ${editable && i === chosen ? 'chosen' : ''}`;
+    <small>${blocked ? '固定の置物' : rested ? '置物' : stamina === null ? idle ? '列が違う' : model.name : `体力 ${stamina}${idle ? '・待機' : ''}`}</small>` : '<span class="empty" aria-hidden="true">＋</span>';
+  const cls = `cell ${unit?.element ?? 'empty-cell'} ${rested ? 'rested' : ''} ${blocked ? 'blocked' : ''} ${editable && i === chosen ? 'chosen' : ''}`;
   const title = `${rowNames[Math.floor(i / ARENA.columns)]}${(i % ARENA.columns) + 1} ${unit ? ELEMENT_NAMES[unit.element] + 'の' + ROLES[unit.role].name : '空き'}`;
   return editable ? `<button class="${cls}" data-cell="${i}" aria-label="${title}" aria-pressed="${i === chosen}" ${locked ? 'disabled' : ''}>${content}</button>` :
     `<div class="${cls}" id="${side}-${i}" aria-label="${title}">${content}</div>`;
@@ -79,6 +81,7 @@ function builder(): string {
       <label>体<select id="element" ${locked ? 'disabled' : ''}>${options(ELEMENTS.map((e) => [e, ELEMENT_NAMES[e]]), pick.element)}</select></label>
       <label>型<select id="model" ${locked ? 'disabled' : ''}>${options(Object.entries(MODELS).map(([id, m]) => [id, `${m.name}（${m.cost}）`]), pick.model)}</select></label>
     </div>
+    <p class="role-rule">${ROLES[pick.role].reach}</p>
     <div class="controls"><button data-action="place" ${locked ? 'disabled' : ''}>選んだマスに置く</button>
     <button data-action="remove" ${locked ? 'disabled' : ''}>外す</button>
     <button data-action="sample" ${locked ? 'disabled' : ''}>お手本に戻す</button></div>
@@ -111,8 +114,8 @@ function render(): void {
     ${mode === 'lobby' ? lobby() : mode === 'build' ? builder() : battle()}
     <p class="status" role="status"></p>
     ${mode === 'over' ? '' : `<details><summary>あそびかた</summary>
-      <p>前衛は前列、中距離は中列から波を放つ。後列の支援は同じ筋にいる味方を相生で強化する。役割が違っても、前列にいると小さな波を放てる。</p>
-      <p>隊列を回すと、中列 → 前列、後列 → 中列、前列 → 後列へ移る。体力が尽きたパテは置物になる。全員が置物になるか、${ARENA.rounds}巡目の残り体力で決着。</p>
+      <p>攻め役は正面の前列を優先する。正面が空くと、前衛は隣の前列、中距離は同じ筋の奥、斜め射手は隣の筋の奥をねらう。支援は後列から同じ筋の味方を相生で強化する。得意な列を外れたパテは待機する。</p>
+      <p>隊列は、中列 → 前列 → 後列 → 中列の向きに回る。中列・後列で生まれた置物はマスをふさぐので、その筋だけ置物を飛ばして回る。全員が置物になるか、${ARENA.rounds}巡目の残り体力で決着。</p>
       <p>相克（波が強い組み合わせ）<br>${cycle(ELEMENT_KE)}</p><p>相生（支援が効く組み合わせ）<br>${cycle(ELEMENT_SHENG)}</p>
     </details>`}
     ${opponent || relay.room ? '<button class="leave" data-action="home">ルームから出る</button>' : solo && mode === 'build' ? '<button class="leave" data-action="home">タイトルへ</button>' : ''}`;
@@ -239,6 +242,11 @@ function exchange(picked: [Move, Move]): void {
 type Message = { arena?: string; kind?: string; guest?: number; formation?: unknown; teams?: unknown; moves?: unknown; round?: number; move?: unknown };
 relay.listen((from, data) => {
   const msg = data as Message;
+  if (msg?.kind === 'start' && typeof msg.arena === 'string' && msg.arena.startsWith('pate-arena-') && msg.arena !== PROTOCOL && from === relay.host && mode === 'lobby') {
+    relay.close();
+    announce('対戦する2人で同じ版を開いてください。');
+    return;
+  }
   if (msg?.arena !== PROTOCOL) return;
   if (msg.kind === 'start' && from === relay.host && !relay.isHost && mode === 'lobby') {
     if (msg.guest !== relay.you) {
@@ -278,6 +286,7 @@ app.addEventListener('change', (event) => {
   const id = (event.target as HTMLElement).id;
   if (id !== 'role' && id !== 'element' && id !== 'model') return;
   pick = { ...pick, [id]: (event.target as HTMLSelectElement).value };
+  app.querySelector('.role-rule')!.textContent = ROLES[pick.role].reach;
 });
 
 app.addEventListener('click', (event) => {

@@ -3,9 +3,10 @@ import type { ElementId } from '../game/elements';
 
 export const ARENA = { columns: 4, rows: 3, limit: 9, budget: 18, rounds: 12, support: 1, affinity: 1.5 } as const;
 export const ROLES = {
-  guard: { name: '前衛', mark: '盾', row: 0, pulse: 3 },
-  ranged: { name: '中距離', mark: '波', row: 1, pulse: 2 },
-  support: { name: '支援', mark: '結', row: 2, pulse: 0 },
+  guard: { name: '前衛', row: 0, pulse: 3, reach: '前列で、正面かすぐ隣の前列をねらう。' },
+  ranged: { name: '中距離', row: 1, pulse: 2, reach: '中列で、正面が空いたら同じ筋の奥をねらう。' },
+  diagonal: { name: '斜め射手', row: 2, pulse: 2, reach: '後列で、正面が空いたら隣の筋の奥をねらう。' },
+  support: { name: '支援', row: 2, pulse: 0, reach: '後列で、同じ筋にいる相生の味方を強化する。' },
 } as const;
 export const MODELS = {
   basic: { name: 'ふつう', cost: 2, stamina: 5, bonus: 0 },
@@ -13,7 +14,7 @@ export const MODELS = {
 } as const;
 
 export interface UnitSpec { role: keyof typeof ROLES; element: ElementId; model: keyof typeof MODELS }
-export interface Unit extends UnitSpec { stamina: number }
+export interface Unit extends UnitSpec { stamina: number; blocksCell?: boolean }
 export type Formation = (UnitSpec | null)[];
 export type Team = (Unit | null)[];
 export type Move = 'hold' | 'rotate';
@@ -21,7 +22,7 @@ export interface Pulse { from: number; to: number; power: number; element: Eleme
 export type Verdict = 0 | 1 | 'draw';
 export const cells = ARENA.columns * ARENA.rows;
 export const sample = (): Formation => Array.from({ length: cells }, (_, i) => i % 4 === 3 ? null : ({
-  role: (['guard', 'ranged', 'support'] as const)[Math.floor(i / 4)],
+  role: i === 10 ? 'diagonal' : (['guard', 'ranged', 'support'] as const)[Math.floor(i / 4)],
   element: (['fire', 'water', 'earth', 'thunder', 'wind'] as const)[Math.min(4, Math.floor(i / 4) + i % 4)],
   model: 'basic',
 }));
@@ -42,38 +43,58 @@ export function startTeam(formation: Formation): Team {
   return formation.map((unit) => unit && { ...unit, stamina: MODELS[unit.model].stamina });
 }
 
-const row = (i: number) => Math.floor(i / ARENA.columns);
+export const rowOf = (i: number) => Math.floor(i / ARENA.columns);
 const lane = (i: number) => i % ARENA.columns;
 const active = (u: Unit | null): u is Unit => !!u && u.stamina > 0;
 
 function arrange(team: Team, move: Move): Team {
-  return move === 'hold' ? team : team.slice(ARENA.columns).concat(team.slice(0, ARENA.columns));
+  if (move === 'hold') return team;
+  const next = [...team];
+  for (let col = 0; col < ARENA.columns; col++) {
+    const open = Array.from({ length: ARENA.rows }, (_, row) => row * ARENA.columns + col)
+      .filter((index) => !team[index]?.blocksCell);
+    open.forEach((index, i) => { next[index] = team[open[(i + 1) % open.length]]; });
+  }
+  return next;
+}
+
+function targetFor(role: UnitSpec['role'], col: number, enemy: Team): number {
+  if (active(enemy[col])) return col;
+  if (role === 'guard') {
+    return enemy.findIndex((unit, index) => rowOf(index) === 0 && Math.abs(lane(index) - col) === 1 && active(unit));
+  }
+  const gap = role === 'diagonal' ? 1 : 0;
+  for (let row = ARENA.rows - 1; row > 0; row--) {
+    const target = enemy.findIndex((unit, index) => rowOf(index) === row && Math.abs(lane(index) - col) === gap && active(unit));
+    if (target >= 0) return target;
+  }
+  return -1;
 }
 
 function pulses(team: Team, enemy: Team): Pulse[] {
-  const exposed = Array.from({ length: ARENA.columns }, (_, col) => enemy.findIndex((u, i) => lane(i) === col && active(u)));
   return team.flatMap((unit, from): Pulse[] => {
     if (!active(unit)) return [];
     const role = ROLES[unit.role];
-    const base = row(from) === role.row ? role.pulse : row(from) === 0 ? 1 : 0;
-    if (!base) return [];
+    if (!role.pulse || rowOf(from) !== role.row) return [];
     const col = lane(from);
-    const to = exposed.filter((i) => i >= 0).sort((a, b) => Math.abs(lane(a) - col) - Math.abs(lane(b) - col))[0];
-    if (to === undefined) return [];
+    const to = targetFor(unit.role, col, enemy);
+    if (to < 0) return [];
     const helper = team[(ARENA.rows - 1) * ARENA.columns + col];
     const boosted = active(helper) && helper.role === 'support' && ELEMENT_SHENG[helper.element] === unit.element;
     const target = enemy[to]!;
     const ratio = ELEMENT_KE[unit.element] === target.element ? ARENA.affinity : ELEMENT_KE[target.element] === unit.element ? 1 / ARENA.affinity : 1;
-    const power = Math.max(1, Math.round((base + MODELS[unit.model].bonus + (boosted ? ARENA.support : 0)) * ratio));
+    const power = Math.max(1, Math.round((role.pulse + MODELS[unit.model].bonus + (boosted ? ARENA.support : 0)) * ratio));
     return [{ from, to, power, element: unit.element, boosted }];
   });
 }
 
 function receive(team: Team, waves: Pulse[]): Team {
-  return team.map((unit, i) => unit && ({
-    ...unit,
-    stamina: Math.max(0, unit.stamina - waves.filter((p) => p.to === i).reduce((sum, p) => sum + p.power, 0)),
-  }));
+  return team.map((unit, i) => {
+    if (!active(unit)) return unit;
+    const loss = waves.filter((p) => p.to === i).reduce((sum, p) => sum + p.power, 0);
+    const stamina = Math.max(0, unit.stamina - loss);
+    return { ...unit, stamina, blocksCell: stamina === 0 && rowOf(i) > 0 };
+  });
 }
 
 export function resolveRound(teams: [Team, Team], moves: [Move, Move]) {
