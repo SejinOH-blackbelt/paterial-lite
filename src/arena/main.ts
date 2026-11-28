@@ -1,10 +1,11 @@
 import './style.css';
+import logoUrl from '../assets/logo.jpg';
 import { ELEMENT_NAMES, ELEMENTS, ELEMENT_KE, ELEMENT_SHENG } from '../game/config';
 import type { ElementId } from '../game/elements';
 import { inviteUrl, RelayClient, roomFromUrl } from '../net/relay';
 import { ARENA, cells, costOf, cpuFormation, cpuMove, MODELS, resolveRound, ROLES, rowOf, sample, staminaOf, startTeam, validFormation, verdict } from './rules';
 import type { Formation, Move, Team, UnitSpec, Verdict } from './rules';
-import { showClash, unlockClashAudio } from './clash';
+import { showClash, showCrumble, unlockClashAudio } from './clash';
 
 const PROTOCOL = 'pate-arena-2';
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -32,27 +33,39 @@ const mine = () => solo || relay.isHost ? 0 : 1;
 const rival = () => 1 - mine();
 const send = (message: object) => relay.send(opponent, { arena: PROTOCOL, ...message });
 
-function rosterCell(unit: Formation[number] | Team[number], i: number, editable: boolean, side: string): string {
+function rosterCell(unit: Formation[number] | Team[number], i: number, editable: boolean, side: string, depth?: number): string {
   const model = unit && MODELS[unit.model];
   const stamina = unit && 'stamina' in unit ? Number(unit.stamina) : null;
   const rested = stamina === 0;
   const blocked = unit && 'blocksCell' in unit && unit.blocksCell;
   const idle = !!unit && ROLES[unit.role].row !== rowOf(i);
+  const combat = depth !== undefined;
   const content = unit && model ? `
-    <span class="pate" aria-hidden="true"><i></i><b></b></span>
-    <span class="unit-name">${ELEMENT_NAMES[unit.element]}・${ROLES[unit.role].name}</span>
-    <small>${blocked ? '固定の置物' : rested ? '置物' : stamina === null ? idle ? '列が違う' : model.name : `体力 ${stamina}${idle ? '・待機' : ''}`}</small>` : '<span class="empty" aria-hidden="true">＋</span>';
-  const cls = `cell ${unit?.element ?? 'empty-cell'} ${rested ? 'rested' : ''} ${blocked ? 'blocked' : ''} ${editable && i === chosen ? 'chosen' : ''}`;
+    <span class="pate ${side === 'self' ? 'facing-right' : ''} ${rested ? 'stone' : ''}" aria-hidden="true"></span>
+    <span class="unit-name">${combat && unit.role === 'diagonal' ? `${ELEMENT_NAMES[unit.element]}・射手` : `${ELEMENT_NAMES[unit.element]}・${ROLES[unit.role].name}`}</span>
+    <small>${blocked ? '固定の置物' : rested ? '置物' : stamina === null ? idle ? '列が違う' : model.name : `${stamina}${idle ? '・待機' : ''}`}</small>
+    ${combat && stamina !== null && !rested ? `<span class="hp" style="--hp:${stamina / model.stamina * 100}%" aria-hidden="true"></span>` : ''}` :
+    editable ? '<span class="empty" aria-hidden="true">＋</span>' : '';
+  const cls = `cell ${unit?.element ?? 'empty-cell'} ${rested ? 'rested' : ''} ${blocked ? 'blocked' : ''} ${editable && i === chosen ? 'chosen' : ''} ${combat ? `stage-cell ${side} ${rowOf(i) === 0 ? 'front' : ''}` : ''}`;
   const title = `${rowNames[Math.floor(i / ARENA.columns)]}${(i % ARENA.columns) + 1} ${unit ? ELEMENT_NAMES[unit.element] + 'の' + ROLES[unit.role].name : '空き'}`;
+  const col = i % ARENA.columns;
+  const style = combat ? ` style="--x:${50 + (col - 1.5) * 15.7 - (depth - 2.5) * 5.2}%;--depth:${depth};--lane:${col};--layer:${2 + depth + col}"` : '';
   return editable ? `<button class="${cls}" data-cell="${i}" aria-label="${title}" aria-pressed="${i === chosen}" ${locked ? 'disabled' : ''}>${content}</button>` :
-    `<div class="${cls}" id="${side}-${i}" aria-label="${title}">${content}</div>`;
+    `<div class="${cls}"${style} id="${side}-${i}" aria-label="${title}">${content}</div>`;
 }
 
-function board(data: Formation | Team, side: string, editable = false, facing = false): string {
-  const rows = [0, 1, 2];
-  if (facing) rows.reverse();
-  return `<div class="board">${rows.map((row) => `<div class="row"><span class="row-label">${rowNames[row]}</span>${data.slice(row * ARENA.columns, (row + 1) * ARENA.columns).map((u, i) =>
-    rosterCell(u, row * ARENA.columns + i, editable, side)).join('')}</div>`).join('')}</div>`;
+function formationBoard(): string {
+  return `<div class="board">${rowNames.map((name, row) => `<div class="row"><span class="row-label">${name}</span>${formation.slice(row * ARENA.columns, (row + 1) * ARENA.columns).map((u, i) =>
+    rosterCell(u, row * ARENA.columns + i, true, 'me')).join('')}</div>`).join('')}</div>`;
+}
+
+function battlefield(self: Team, foe: Team): string {
+  return `<div class="battlefield" aria-label="斜めから見た対戦盤">
+    <span class="team-flag foe-flag">${solo ? 'CPU' : '相手'}</span>
+    ${foe.map((u, i) => rosterCell(u, i, false, 'foe', 2 - rowOf(i))).join('')}
+    ${self.map((u, i) => rosterCell(u, i, false, 'self', 3 + rowOf(i))).join('')}
+    <span class="team-flag self-flag">あなた</span>
+  </div>`;
 }
 
 function options(values: [string, string][], selected: string): string {
@@ -75,16 +88,20 @@ function lobby(): string {
 
 function builder(): string {
   return `<section class="sheet"><div class="bar"><h2>自分の隊列</h2><span>${costOf(formation)} / ${ARENA.budget} コスト · ${formation.filter(Boolean).length} / ${ARENA.limit} 体</span></div>
-    ${board(formation, 'me', true)}
+    <p class="formation-hint">マスを選んで、下の設定からパテを置く</p>
+    ${formationBoard()}
+    <fieldset class="placement">
+    <legend>${rowNames[rowOf(chosen)]}・左から${chosen % ARENA.columns + 1}番目</legend>
     <div class="editor">
       <label>役割<select id="role" ${locked ? 'disabled' : ''}>${options(Object.entries(ROLES).map(([id, r]) => [id, r.name]), pick.role)}</select></label>
       <label>体<select id="element" ${locked ? 'disabled' : ''}>${options(ELEMENTS.map((e) => [e, ELEMENT_NAMES[e]]), pick.element)}</select></label>
       <label>型<select id="model" ${locked ? 'disabled' : ''}>${options(Object.entries(MODELS).map(([id, m]) => [id, `${m.name}（${m.cost}）`]), pick.model)}</select></label>
     </div>
     <p class="role-rule">${ROLES[pick.role].reach}</p>
-    <div class="controls"><button data-action="place" ${locked ? 'disabled' : ''}>選んだマスに置く</button>
+    <div class="controls"><button class="moss" data-action="place" ${locked ? 'disabled' : ''}>このマスに置く</button>
     <button data-action="remove" ${locked ? 'disabled' : ''}>外す</button>
     <button data-action="sample" ${locked ? 'disabled' : ''}>お手本に戻す</button></div>
+    </fieldset>
     <button class="primary full" data-action="ready" ${locked || !validFormation(formation) ? 'disabled' : ''}>この隊列で対戦する</button>
   </section>`;
 }
@@ -96,9 +113,8 @@ function battle(): string {
   const title = mode === 'over' ? result === 'draw' ? '引き分け' : result === mine() ? 'あなたの勝ち！' : '相手の勝ち！' : `第 ${Math.min(visibleRound, ARENA.rounds)} / ${ARENA.rounds} 巡`;
   const disabled = animating || localMove !== null;
   return `<section class="sheet combat"><div class="bar"><h2>${title}</h2><span>${solo ? 'CPU' : '相手'}の体力 ${staminaOf(foe)}</span></div>
-    ${board(foe, 'foe', false, true)}
-    <div class="divider" aria-live="polite">${lastExchange || '両者が選ぶと、前線のパテが歩み寄ります。'}</div>
-    ${board(self, 'self')}
+    ${battlefield(self, foe)}
+    <div class="divider" aria-live="polite">${lastExchange || '維持するか、隊列を回すか選ぼう。'}</div>
     <div class="bar footer"><span>あなたの体力 ${staminaOf(self)}</span>
       ${mode === 'over' ? '<button class="primary" data-action="home">タイトルへ</button>' : `<div class="controls">
         <button data-action="hold" ${disabled ? 'disabled' : ''}>維持</button>
@@ -110,11 +126,11 @@ function battle(): string {
 const cycle = (lookup: Record<ElementId, ElementId>) => ELEMENTS.map((e) => `${ELEMENT_NAMES[e]} → ${ELEMENT_NAMES[lookup[e]]}`).join('　');
 
 function render(): void {
-  app.innerHTML = `<header><p>PATERIAL</p><h1>パテ隊列戦</h1></header>
+  app.innerHTML = `<header class="${mode === 'lobby' ? 'with-logo' : ''}">${mode === 'lobby' ? `<img src="${logoUrl}" alt="PATERIAL">` : ''}<h1>パテ隊列戦</h1></header>
     ${mode === 'lobby' ? lobby() : mode === 'build' ? builder() : battle()}
     <p class="status" role="status"></p>
     ${mode === 'over' ? '' : `<details><summary>あそびかた</summary>
-      <p>攻め役は正面の前列を優先する。正面が空くと、前衛は隣の前列、中距離は同じ筋の奥、斜め射手は隣の筋の奥をねらう。支援は後列から同じ筋の味方を相生で強化する。得意な列を外れたパテは待機する。</p>
+      <p>明るい縁のマスが前列。攻め役は正面の前列を優先する。正面が空くと、前衛は隣の前列、中距離は同じ筋の奥、斜め射手は隣の筋の奥をねらう。支援は後列から同じ筋の味方を相生で強化する。得意な列を外れたパテは待機する。</p>
       <p>隊列は、中列 → 前列 → 後列 → 中列の向きに回る。中列・後列で生まれた置物はマスをふさぐので、その筋だけ置物を飛ばして回る。全員が置物になるか、${ARENA.rounds}巡目の残り体力で決着。</p>
       <p>相克（波が強い組み合わせ）<br>${cycle(ELEMENT_KE)}</p><p>相生（支援が効く組み合わせ）<br>${cycle(ELEMENT_SHENG)}</p>
     </details>`}
@@ -235,6 +251,8 @@ function exchange(picked: [Move, Move]): void {
       mode = 'over';
     }
     render();
+    showCrumble(outcome.arranged[mine()], teams[mine()], 'self');
+    showCrumble(outcome.arranged[rival()], teams[rival()], 'foe');
     if (!solo && (relay.status !== 'open' || !relay.members.some((m) => m.id === opponent))) disconnect();
   }, duration);
 }

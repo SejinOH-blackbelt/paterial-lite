@@ -1,5 +1,6 @@
 import { ARENA } from './rules';
 import type { Pulse, Team } from './rules';
+import type { ElementId } from '../game/elements';
 
 const WALK_MS = 330;
 const CLOUD_MS = 560;
@@ -34,7 +35,7 @@ function playPocos(): void {
 }
 
 interface Actor {
-  cell: HTMLElement;
+  element: ElementId;
   pate: HTMLElement;
   center: DOMRect;
   lane: number;
@@ -43,18 +44,18 @@ interface Actor {
 function front(team: Team, side: string): Actor[] {
   return Array.from({ length: ARENA.columns }, (_, col) => {
     const index = team.findIndex((unit, i) => i % ARENA.columns === col && unit && unit.stamina > 0);
+    const unit = team[index];
     const cell = document.getElementById(`${side}-${index}`);
     const pate = cell?.querySelector<HTMLElement>('.pate');
-    return cell && pate ? { cell, pate, center: pate.getBoundingClientRect(), lane: col } : null;
+    return unit && pate ? { element: unit.element, pate, center: pate.getBoundingClientRect(), lane: col } : null;
   }).filter((entry): entry is Actor => entry !== null);
 }
 
 function walk(actor: Actor, x: number, y: number, offset: number): void {
-  const { cell, pate, center } = actor;
+  const { element, pate, center } = actor;
   const runner = pate.cloneNode(true) as HTMLElement;
   const overlay = document.createElement('span');
-  overlay.className = `clash-runner ${cell.className}`;
-  overlay.classList.remove('cell');
+  overlay.className = `clash-runner ${element}`;
   overlay.setAttribute('aria-hidden', 'true');
   overlay.style.left = `${center.x}px`;
   overlay.style.top = `${center.y}px`;
@@ -105,12 +106,11 @@ export function showClash(self: Team, foe: Team, waves: [Pulse[], Pulse[]]): num
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return WALK_MS + CLOUD_MS;
   const ours = front(self, 'self');
   const rivals = front(foe, 'foe');
-  const floor = document.querySelector('.divider')?.getBoundingClientRect();
   for (const [i, oursActor] of ours.entries()) {
     const rival = rivals[i];
     if (!rival) break;
     const x = (oursActor.center.x + rival.center.x) / 2 + oursActor.center.width / 2;
-    const y = floor ? floor.y + floor.height / 2 : (oursActor.center.y + rival.center.y) / 2;
+    const y = (oursActor.center.y + rival.center.y + oursActor.center.height) / 2;
     walk(oursActor, x, y, -7);
     walk(rival, x, y, 7);
     const assisted = (n: number, actor: Actor) => waves[n].some((wave) => wave.boosted && wave.from % ARENA.columns === actor.lane);
@@ -118,4 +118,29 @@ export function showClash(self: Team, foe: Team, waves: [Pulse[], Pulse[]]): num
     cloud(x, y, boosted);
   }
   return CLASH_MS;
+}
+
+/** 新しく置物になったマスから、素焼きの小さなかけらが落ちる。 */
+export function showCrumble(before: Team, after: Team, side: string): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const [i, unit] of after.entries()) {
+    const previous = before[i];
+    if (unit?.stamina !== 0 || !previous || previous.stamina <= 0) continue;
+    const cell = document.getElementById(`${side}-${i}`);
+    if (!cell) continue;
+    const crumbs = document.createElement('span');
+    crumbs.className = 'crumble';
+    crumbs.setAttribute('aria-hidden', 'true');
+    for (let chip = 0; chip < 8; chip++) {
+      const speck = document.createElement('i');
+      const n = chip - 3.5;
+      speck.style.setProperty('--dx', `${n * 8}px`);
+      speck.style.setProperty('--fall', `${12 + (chip % 3) * 5}px`);
+      speck.style.setProperty('--spin', `${n * 93}deg`);
+      speck.style.setProperty('--delay', `${chip * 19}ms`);
+      crumbs.append(speck);
+    }
+    cell.append(crumbs);
+    window.setTimeout(() => crumbs.remove(), 570);
+  }
 }
