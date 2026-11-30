@@ -1,7 +1,7 @@
 // 画面に出しておく丸いボタン（採取・アクション・呼び出し・スパイのボタン）。
-// 押せるときだけ色がついて光り、押せないときは灰色で暗くなる。押せないときでも、押せば理由を出せるように押せる
+// 押せるときだけ色がついて光り、押せないときは灰色で薄くなる（どちらも半透明で、下の地図が透けて見える）。押せないときでも、押せば理由を出せるように押せる
 import Phaser from 'phaser';
-import { COLORS } from '../game/config';
+import { COLORS, HUD_BUTTON_ALPHA } from '../game/config';
 import { FONT, INK, cssColor, pinToScreen } from './ui';
 
 export class HudButton {
@@ -44,6 +44,8 @@ export class HudButton {
     this.glow.clear();
     if (on) this.glow.lineStyle(5, COLORS.uiHoney, 0.9).strokeCircle(0, 0, r + 6);
     this.text.setColor(on ? INK : cssColor(COLORS.uiPaper)).setAlpha(on ? 1 : 0.7);
+    // 半透明にして、下の地図（パテや物）が透けて見えるように。押せるときは濃く、押せないときは薄く
+    this.container.setAlpha(on ? HUD_BUTTON_ALPHA.lit : HUD_BUTTON_ALPHA.unlit);
   }
 
   get isLit(): boolean {

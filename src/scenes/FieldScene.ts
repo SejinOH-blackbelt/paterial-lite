@@ -454,7 +454,7 @@ export class FieldScene extends Phaser.Scene {
     this.pad = new Stick(this);
     this.driving = false;
 
-    // タップ：スティック・採取ボタン・呼び出し・スパイのボタン（地面をタップしても歩かない）
+    // タップ：ボタン（採取・アクション・呼び出し・スパイのボタン）が先。ボタン以外の場所を触ると、そこがスティックの真ん中になる
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       this.audio.resume();
       if (this.introParts) return; // 試合の前の紹介のあいだ（紹介の画面が自分でタップを受けとる）
@@ -465,8 +465,10 @@ export class FieldScene extends Phaser.Scene {
       if (this.missionInfo && over.some((o) => this.missionInfo!.includes(o))) return; // ミッションの確認の画面
       if (this.yoriView?.owns(over)) return; // 依代の祠のパネル
       if (this.spyChoice && over.some((o) => this.spyChoice!.includes(o))) return; // スパイの「本当／ふり」の札
-      if (this.pad.down(p)) return;
-      if (this.player.frozen) return; // 置物にされたら、土の精としてスティックで動き回って見るだけ
+      if (this.player.frozen) {
+        this.pad.down(p); // 置物にされたら、土の精としてスティックで動き回って見るだけ
+        return;
+      }
       if (this.callButton.hit(over)) {
         this.callButton.squash();
         if (!this.playerCalls()) {
@@ -524,7 +526,12 @@ export class FieldScene extends Phaser.Scene {
         this.pressAction();
         return;
       }
-      if (this.player.session !== null && over.includes(this.button)) this.hit(p);
+      if (this.player.session !== null && over.includes(this.button)) {
+        this.hit(p);
+        return;
+      }
+      // ボタンや札などの上でなければ、触った所をスティックの真ん中にする
+      if (over.length === 0) this.pad.down(p);
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.pad.move(p);
