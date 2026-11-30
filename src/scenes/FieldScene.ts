@@ -530,8 +530,8 @@ export class FieldScene extends Phaser.Scene {
         this.hit(p);
         return;
       }
-      // ボタンや札などの上でなければ、触った所をスティックの真ん中にする
-      if (over.length === 0) this.pad.down(p);
+      // ボタンや札などの上でなければ、触った所をスティックの真ん中にする（スキャンのミニゲーム中は動かない。動くと中断するので）
+      if (over.length === 0 && !this.scanView) this.pad.down(p);
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.pad.move(p);
@@ -2675,8 +2675,8 @@ export class FieldScene extends Phaser.Scene {
     const delayMs = Math.max(0, ev.time - heard) * 1000;
     this.time.delayedCall(delayMs, () => {
       if (ev.kind === 'miss') {
-        const radius = spy ? MISS_SOUND.goriRadius : MISS_SOUND.buzzerRadius;
-        const volume = mine ? 1 : Math.max(0, 1 - d / radius) ** 2;
+        // 市民の「ブッブー」は画面の決まり（同じ画面はふつう・隣は小さく）。スパイの「ゴリッ」は小さな手がかりなので、すぐ近くだけ聞こえる
+        const volume = mine ? 1 : spy ? Math.max(0, 1 - d / MISS_SOUND.goriRadius) ** 2 : hearVolume(me, ev.at);
         if (volume > 0.02) {
           if (spy) this.audio.gori(volume);
           else this.audio.buzzer(volume);
