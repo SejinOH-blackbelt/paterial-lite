@@ -102,7 +102,7 @@ export const FIELD = {
 /** 採取場ぜんたいの広さ（画面 360×640 を横2×縦2 に区切って映す） */
 export const WORLD = {
   width: 720,
-  height: 1240,
+  height: 1280,
 } as const;
 
 /** パテの動き */
@@ -410,7 +410,7 @@ export const PLAYERS = {
 /** 名物（スパイがスキャンして設計図のカケラを集める、和の国の設備） */
 export const LANDMARKS = [
   { id: 'karakuri', name: 'からくり歯車の櫓', x: 560, y: 240 },
-  { id: 'torii', name: '鳥居', x: 350, y: 640 },
+  { id: 'torii', name: '鳥居', x: 150, y: 560 },
   { id: 'kama', name: '茶釜', x: 170, y: 1020 },
 ] as const;
 
@@ -502,7 +502,7 @@ export const FACILITIES = [
   { id: 'workshop', name: '製造所', x: 560, y: 770 },
   { id: 'foundry', name: '鋳造所', x: 500, y: 1130 },
   // お祈りする場所：外は和の国らしい神社風、中はどの国も同じ「土の祠」。鈴を鳴らすと緊急の呼び出しもできる
-  { id: 'shrine', name: '土の祠', x: 350, y: 520 },
+  { id: 'shrine', name: '土の祠', x: 130, y: 475 },
 ] as const;
 
 export const FACILITY = {
@@ -557,7 +557,7 @@ export const RITE = {
     { x: 510, y: 815, zone: 'water' },
     { x: 225, y: 340, zone: 'earth' },
     { x: 260, y: 970, zone: 'wind' },
-    { x: 200, y: 1170, zone: 'thunder' },
+    { x: 270, y: 1170, zone: 'thunder' },
   ],
 } as const;
 
@@ -635,7 +635,7 @@ export const SPOT = {
     { x: 460, y: 270, zone: 'fire' },
     { x: 650, y: 290, zone: 'fire' },
     { x: 470, y: 380, zone: 'fire' },
-    { x: 650, y: 400, zone: 'fire' },
+    { x: 630, y: 390, zone: 'fire' },
     { x: 180, y: 170, zone: 'earth' },
     { x: 90, y: 280, zone: 'earth' },
     { x: 180, y: 280, zone: 'earth' },
@@ -650,16 +650,16 @@ export const SPOT = {
     { x: 642, y: 776, zone: 'water' },
     { x: 101, y: 966, zone: 'wind' },
     { x: 180, y: 819, zone: 'wind' },
-    { x: 238, y: 749, zone: 'wind' },
+    { x: 250, y: 790, zone: 'wind' },
     { x: 181, y: 915, zone: 'wind' },
     { x: 86, y: 859, zone: 'wind' },
-    { x: 120, y: 750, zone: 'wind' },
-    { x: 392, y: 1063, zone: 'thunder' },
-    { x: 295, y: 1162, zone: 'thunder' },
-    { x: 233, y: 1076, zone: 'thunder' },
-    { x: 412, y: 1170, zone: 'thunder' },
-    { x: 580, y: 1061, zone: 'thunder' },
-    { x: 576, y: 1165, zone: 'thunder' },
+    { x: 110, y: 785, zone: 'wind' },
+    { x: 420, y: 1040, zone: 'thunder' },
+    { x: 330, y: 1080, zone: 'thunder' },
+    { x: 240, y: 1040, zone: 'thunder' },
+    { x: 530, y: 1050, zone: 'thunder' },
+    { x: 180, y: 1150, zone: 'thunder' },
+    { x: 560, y: 1160, zone: 'thunder' },
   ],
   /** 同じミッションのスイッチどうしは、できるだけこれ以上離す（ゾーンの中で、数か所を回る手応えのため） */
   spreadMin: 110,
@@ -848,32 +848,32 @@ export const TREASURE = {
   edgeMargin: 150,
   /** 宝物庫を置ける場所の候補（施設・名物・スイッチと重ならない、真ん中寄りの空き地） */
   vaultSites: [
-    { id: 'west', x: 250, y: 560 },
+    { id: 'west', x: 250, y: 540 },
     { id: 'east', x: 500, y: 560 },
-    { id: 'north', x: 360, y: 420 },
-    { id: 'south', x: 360, y: 860 },
-    { id: 'deep', x: 360, y: 980 },
+    { id: 'north', x: 400, y: 440 },
+    { id: 'south', x: 400, y: 860 },
+    { id: 'deep', x: 320, y: 980 },
   ],
   /** 出口を置ける場所の候補（採取場のふち。side はどの辺か） */
   exitSites: [
     // 上の端（y が小さすぎる所）は画面上の表示に隠れるので置かない。左の低い所もスパイのボタン（スキャン・イタズラ）と重なるので置かない。
-    // 下の辺は、カメラが地図の下の端より少し下まで動けるようにして（WORLD.cameraBottomPad）、ボタンより上に見えるようにした（Nov 28 使い手の要望）
-    { id: 'top', x: 370, y: 165, side: 'top' },
-    { id: 'left', x: 50, y: 680, side: 'left' },
-    { id: 'right-n', x: 670, y: 560, side: 'right' },
+    // 画面切りかえ式（Nov 29）：どの候補も、その画面の上の帯・ボタンの裏・画面の境目にかからない所に置く（tests/screenLayout.test.ts）
+    { id: 'top', x: 388, y: 195, side: 'top' },
+    { id: 'left', x: 35, y: 340, side: 'left' },
+    { id: 'right-n', x: 688, y: 452, side: 'right' },
     { id: 'right-s', x: 670, y: 960, side: 'right' },
-    { id: 'bottom', x: 350, y: 1195, side: 'bottom' },
+    { id: 'bottom', x: 140, y: 1195, side: 'bottom' },
   ],
   /**
    * 土の祠（緊急の呼び出しの場所）を置ける場所の候補（王様の特権・Nov 28）。王様が宝物庫・出口といっしょに選ぶ。
    * 最初の1つが、いつもの場所（王様 Bot と、選ばなかったとき）。ほかの物から 90 以上離れた所を計算で選んだ
    */
   shrineSites: [
-    { id: 'center', x: 350, y: 520 },
-    { id: 'east', x: 585, y: 650 },
-    { id: 'west', x: 175, y: 655 },
-    { id: 'middle', x: 355, y: 750 },
-    { id: 'northwest', x: 120, y: 480 },
+    { id: 'center', x: 130, y: 475 },
+    { id: 'east', x: 600, y: 490 },
+    { id: 'west', x: 50, y: 470 },
+    { id: 'middle', x: 290, y: 880 },
+    { id: 'northwest', x: 60, y: 1050 },
   ],
   /** 宝物庫・出口の足元からこれだけ近ければ「そば」とみなす（盗む・アラート・逃げる） */
   useRadius: 56,
