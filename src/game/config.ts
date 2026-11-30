@@ -498,8 +498,8 @@ export const SCAN_GAME = {
  * 前に立つと（立つ場所は足元から FACILITY.standOffsetY 下）、そのミッションが始まる。
  */
 export const FACILITIES = [
-  { id: 'kiln', name: '窯', x: 390, y: 320 },
-  { id: 'workshop', name: '製造所', x: 560, y: 770 },
+  { id: 'kiln', name: '窯', x: 410, y: 320 },
+  { id: 'workshop', name: '製造所', x: 560, y: 815 },
   { id: 'foundry', name: '鋳造所', x: 500, y: 1130 },
   // お祈りする場所：外は和の国らしい神社風、中はどの国も同じ「土の祠」。鈴を鳴らすと緊急の呼び出しもできる
   { id: 'shrine', name: '土の祠', x: 130, y: 475 },
@@ -862,7 +862,7 @@ export const TREASURE = {
     { id: 'left', x: 35, y: 340, side: 'left' },
     { id: 'right-n', x: 688, y: 452, side: 'right' },
     { id: 'right-s', x: 670, y: 960, side: 'right' },
-    { id: 'bottom', x: 140, y: 1195, side: 'bottom' },
+    { id: 'bottom', x: 100, y: 1200, side: 'bottom' },
   ],
   /**
    * 土の祠（緊急の呼び出しの場所）を置ける場所の候補（王様の特権・Nov 28）。王様が宝物庫・出口といっしょに選ぶ。
