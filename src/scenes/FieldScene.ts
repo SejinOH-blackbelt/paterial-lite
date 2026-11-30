@@ -76,6 +76,7 @@ import { nearestPass, needleAngle, nextPass, passTime, startSession, type Harves
 import { GameAudio } from './audio';
 import { Stick } from './Stick';
 import { HudButton } from './HudButton';
+import { showThunderScan, type ScanDot } from './ThunderScanView';
 import { YorishiroView } from './YorishiroView';
 import { MeetingMap } from './MeetingMap';
 import { finishPossess, kickFromShrine, nearYorishiro, pressCommand, shrineChance, startPossess } from '../game/yorishiro';
@@ -305,6 +306,8 @@ export class FieldScene extends Phaser.Scene {
   private screenCell: ScreenCell | null = null;
   /** 隣の画面へスライドしている動き */
   private camTween: Phaser.Tweens.Tween | null = null;
+  /** 最後に縮小図を出した、雷のスイッチの時刻 */
+  private lastThunderScan = -Infinity;
 
   constructor() {
     super('Field');
@@ -434,6 +437,7 @@ export class FieldScene extends Phaser.Scene {
     // 採取場は画面ごとに区切ってあり、自分のパテのいる画面を映す（端まで歩くと隣の画面へ切りかわる）
     this.screenCell = null;
     this.camTween = null;
+    this.lastThunderScan = -Infinity;
     this.moveCameraToScreen(true); // 最初は、すぐに自分のパテの画面へ
     this.setupHud();
     this.spyUi = this.add.graphics().setDepth(9150);
@@ -927,6 +931,7 @@ export class FieldScene extends Phaser.Scene {
       if (!this.spy.scan) this.syncScanView(heard);
     }
     this.updatePlayerMission(heard);
+    this.checkThunderScan();
     if (this.match.treasure.alarmAt !== null && !this.alarmShown) this.showAlarm();
     this.syncYorishiro();
     if (this.isSim()) observePatch(this.match, heard, dt);
@@ -2404,6 +2409,22 @@ export class FieldScene extends Phaser.Scene {
     this.spirit.glow.setPosition(x, floatY);
     this.spirit.view.setFacing(this.spirit.walker.facing);
     this.spirit.view.update(dt, isWalking(this.spirit.walker) || this.driving);
+  }
+
+  /** 自分が雷のスイッチを入れたら、その瞬間の全員の位置を地図全体の縮小図で見せる */
+  private checkThunderScan(): void {
+    const at = this.player.thunderScanAt;
+    if (at <= this.lastThunderScan) return;
+    this.lastThunderScan = at;
+    const dots: ScanDot[] = [];
+    const statues: { x: number; y: number }[] = [];
+    for (const e of this.pates) {
+      if (e.h.departed) continue;
+      const { x, y } = e.h.walker.pos;
+      if (e.h.frozen) statues.push({ x, y });
+      else dots.push({ x, y, kind: e.h === this.player ? 'me' : 'pate' });
+    }
+    showThunderScan(this, dots, statues, this.match.treasure.shrine, SCREEN_VIEW.thunderScanSeconds);
   }
 
   private updateCameraFollow(): void {
