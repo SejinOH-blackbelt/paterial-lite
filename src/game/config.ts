@@ -99,12 +99,10 @@ export const FIELD = {
   bottom: 1200,
 } as const;
 
-/** 採取場ぜんたいの広さ（画面の約2倍×2倍。カメラが自分のパテを追いかける） */
+/** 採取場ぜんたいの広さ（画面 360×640 を横2×縦2 に区切って映す） */
 export const WORLD = {
   width: 720,
   height: 1240,
-  /** カメラが地図の下の端より下まで動ける幅（下の辺の出口などが、画面下のボタンとスティックに隠れないように） */
-  cameraBottomPad: 120,
 } as const;
 
 /** パテの動き */
@@ -383,8 +381,6 @@ export const BOT = {
   stepAsideMax: 80,
   /** いちばん近い空きポイントを選ぶ確率（それ以外はほかの空きポイントからランダム） */
   nearestChance: 0.7,
-  /** Botの採取音が聞こえる距離。これより遠いと聞こえない */
-  hearRadius: 170,
 } as const;
 
 /**
@@ -457,17 +453,6 @@ export const SPY_BOT = {
   /** 名物をこの数スキャンしたら、ひと休みのたびに heistChance の確率で盗みに行く（全部スキャンしたら必ず行く） */
   heistAfterScans: 2,
   heistChance: 0.35,
-} as const;
-
-/** 見える範囲（自分のパテのまわりだけ見える） */
-export const VISION = {
-  /** 見える半径 */
-  radius: 130,
-  /** ほかのパテが、見える範囲のふちの内側でふわっと消えていく幅（ふちより外では完全に見えない） */
-  pateFade: 24,
-  /** 雷のミッション後にパテが見える半径と、その効果の秒数 */
-  lightRadius: 180,
-  lightSeconds: 25,
 } as const;
 
 /** 8つの国（docs/vision.md より。名産と叩く音のうち、企画書にないものは仮） */
@@ -594,8 +579,6 @@ export const GREET = {
    * なりすましたスパイ（M11）は、その試合の本物とは別のパターンで話すので、はじめの「ドン！」と聞きくらべるしか見分けられない
    */
   kingVoices: 5,
-  /** あいさつの声が聞こえる距離（近いほど大きい） */
-  hearRadius: 320,
   /** おじぎのくせ（頭の飾りの順にくり返して割りあてる）：deep 深く1回・double ぺこぺこ2回・quick さっと軽く・slow ゆっくり */
   bows: ['deep', 'double', 'quick', 'slow'],
   /** スパイのおじぎを見た Bot が怪しむ量（採取の「コツッ」と同じくらい弱い） */

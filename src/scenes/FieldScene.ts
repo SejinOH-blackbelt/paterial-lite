@@ -1,7 +1,7 @@
 // 採取場の画面。見た目・音・タッチ操作だけを担当し、
 // ルールは src/game（movement / harvest / rhythm / spy / match）に任せます。
 import Phaser from 'phaser';
-import { PLAYERS, TREASURE, SPOT as SPOT_RULE, BOT, BOT_PROFILES, COLORS, MATCH, MISS_SOUND, NET, PATE, HUD_BUTTONS, ELEMENT_NAMES, PLAIN_MOTIF, PLAYER_ELEMENT, PLAYER_PART, SUPPORT, GREET, RESOURCE_NAMES, RESOURCE_REACTION, SCREEN, SPY, STOCK, VISION } from '../game/config';
+import { PLAYERS, TREASURE, SPOT as SPOT_RULE, BOT_PROFILES, COLORS, MATCH, MISS_SOUND, NET, PATE, HUD_BUTTONS, ELEMENT_NAMES, PLAIN_MOTIF, PLAYER_ELEMENT, PLAYER_PART, SUPPORT, GREET, RESOURCE_NAMES, RESOURCE_REACTION, SCREEN, SPY, STOCK, SCREEN_VIEW } from '../game/config';
 import { gameMap } from '../game/maps';
 import { YORISHIRO as YORISHIRO_RULE } from '../game/config';
 import { createBot, updateBot, type Bot, type BotTapEvent } from '../game/bot';
@@ -26,7 +26,6 @@ import {
   matchSecondsFrom,
   kingSeat,
   regroup,
-  toriiSpot,
   createMatch,
   gauge,
   observeKotsu,
@@ -82,7 +81,7 @@ import { MeetingMap } from './MeetingMap';
 import { finishPossess, kickFromShrine, nearYorishiro, pressCommand, shrineChance, startPossess } from '../game/yorishiro';
 import type { NetGame } from '../net/netGame';
 import { randomElement, type ElementId, type MissionId } from '../game/elements';
-import { seeAmount } from '../game/vision';
+import { hearVolume, nextScreen, sameScreen, screenOf, screenOrigin, type ScreenCell } from '../game/screens';
 import {
   applyBoardWire,
   applyFieldWire,
@@ -302,8 +301,10 @@ export class FieldScene extends Phaser.Scene {
   private lastFlashLap = -1;
   /** 採取中に画面を暗くする幕 */
   private focusCover!: Phaser.GameObjects.Rectangle;
-  /** カメラが追いかける目印（自分のパテ、土の精になったら土の精） */
-  private camTarget!: Phaser.GameObjects.Zone;
+  /** いま映している画面（自分のパテ、土の精になったら土の精のいる画面） */
+  private screenCell: ScreenCell | null = null;
+  /** 隣の画面へスライドしている動き */
+  private camTween: Phaser.Tweens.Tween | null = null;
 
   constructor() {
     super('Field');
@@ -430,9 +431,10 @@ export class FieldScene extends Phaser.Scene {
       .setStroke('#2b1d14', 4)
       .setScrollFactor(0);
     this.updateMaterials(false);
-    // 採取場は画面より広いので、カメラが自分のパテを追いかける（採取場の端より外は映さない）
-    this.camTarget = this.add.zone(gameMap().playerStart.x, gameMap().playerStart.y, 1, 1);
-    this.followCamera(1); // 最初は、すぐに自分のパテのところへ
+    // 採取場は画面ごとに区切ってあり、自分のパテのいる画面を映す（端まで歩くと隣の画面へ切りかわる）
+    this.screenCell = null;
+    this.camTween = null;
+    this.moveCameraToScreen(true); // 最初は、すぐに自分のパテの画面へ
     this.setupHud();
     this.spyUi = this.add.graphics().setDepth(9150);
     if (this.isPlayerSpy) this.setupSpyButtons();
@@ -928,7 +930,7 @@ export class FieldScene extends Phaser.Scene {
     if (this.match.treasure.alarmAt !== null && !this.alarmShown) this.showAlarm();
     this.syncYorishiro();
     if (this.isSim()) observePatch(this.match, heard, dt);
-    if (this.isSim()) updateAwareness(this.match, heard); // 盗まれたことに気づく市民（アラート・扉があいた宝物庫）
+    if (this.isSim()) updateAwareness(this.match); // 盗まれたことに気づく市民（アラート・扉があいた宝物庫）
     this.updateSpirit(dt);
     this.scheduleTicks();
     this.drawMeter(heard);
@@ -944,7 +946,7 @@ export class FieldScene extends Phaser.Scene {
     // 勝ち負けが決まったら、リザルトへ（Botの呼び出しより先に判定する）
     if (this.finishIfOver(heard)) return;
     // Botの呼び出し（イタズラを目撃した・置物を見つけた）
-    const call = botWantsToReport(this.match, heard, VISION.radius);
+    const call = botWantsToReport(this.match, heard);
     if (call) this.beginMeeting(call.caller, 'report', call.body);
   }
 
@@ -1252,9 +1254,7 @@ export class FieldScene extends Phaser.Scene {
 
   /** ほかのスマホのパテが叩いた：近くなら音を鳴らし、叩く動きを見せる */
   private playRemoteTap(e: PateEntity, j: TapEvent['j'], pointId: string): void {
-    const me = this.listenerPos();
-    const d = Math.hypot(e.h.walker.pos.x - me.x, e.h.walker.pos.y - me.y);
-    const volume = Math.max(0, 1 - d / BOT.hearRadius) ** 2;
+    const volume = hearVolume(this.listenerPos(), e.h.walker.pos);
     if (volume > 0.02) this.audio.harvestSound(j, volume, undefined, e === this.spyEntity);
     e.view.playHit();
     const point = this.resources.get(pointId);
@@ -1448,9 +1448,7 @@ export class FieldScene extends Phaser.Scene {
   /** 住民Botが採取したとき：近いほど大きく音が聞こえる。遠いと聞こえない */
   private onBotTap(e: PateEntity, ev: BotTapEvent, heard: number): void {
     this.shareTap(e.h, ev.result.judgement, ev.pointId, ev.result.used, ev.result.gain);
-    const me = this.listenerPos();
-    const d = Math.hypot(e.h.walker.pos.x - me.x, e.h.walker.pos.y - me.y);
-    const volume = Math.max(0, 1 - d / BOT.hearRadius) ** 2;
+    const volume = hearVolume(this.listenerPos(), e.h.walker.pos);
     // 音は叩いた時刻に予約する。動きも、その音が聞こえる瞬間に合わせて出す
     if (volume > 0.02) this.audio.harvestSound(ev.result.judgement, volume, ev.time, e === this.spyEntity);
     if (e === this.spyEntity) observeKotsu(this.match); // 近くのBotにも「コツッ」が聞こえる
@@ -1703,7 +1701,7 @@ export class FieldScene extends Phaser.Scene {
     e.view.playBow(bowOf(by.part), by.isSpy);
     // 声：あいさつした人の「ぺこっ」（市民もスパイも同じ声。スパイの声は、王様になりすましたときの返事だけ・M11）と、王様の「うむ」（はじめの「ドン！」と同じ声）。近いほど大きい
     const me = this.listenerPos();
-    const near = (p: { x: number; y: number }) => Math.max(0, 1 - Math.hypot(p.x - me.x, p.y - me.y) / GREET.hearRadius) ** 2;
+    const near = (p: { x: number; y: number }) => hearVolume(me, p);
     const v1 = near(e.h.walker.pos);
     if (v1 > 0.03) greetCall(this.audio, v1);
     this.time.delayedCall(650, () => {
@@ -1714,11 +1712,11 @@ export class FieldScene extends Phaser.Scene {
       king.view.playBow('nod');
       // 返事の音量は、返事のときの自分の場所で
       const at = this.listenerPos();
-      const v2 = Math.max(0, 1 - Math.hypot(king.h.walker.pos.x - at.x, king.h.walker.pos.y - at.y) / GREET.hearRadius) ** 2;
+      const v2 = hearVolume(at, king.h.walker.pos);
       if (v2 > 0.03) kingVoice(this.audio, 'reply', v2, this.kingVoicePattern);
     });
-    // 近くにいれば、小さく「ぺこり」（スパイでも同じ）
-    if (Math.hypot(e.h.walker.pos.x - me.x, e.h.walker.pos.y - me.y) < 260) {
+    // 同じ画面にいれば、小さく「ぺこり」（スパイでも同じ）
+    if (sameScreen(e.h.walker.pos, me)) {
       this.popText('ぺこり', '#6b4f2a', 12, 2, { x: e.h.walker.pos.x, y: e.h.walker.pos.y - 70 });
     }
   }
@@ -2356,9 +2354,7 @@ export class FieldScene extends Phaser.Scene {
     this.actionButton.setVisible(false);
     this.pad.setVisible(false);
     regroup(this.match);
-    const { x, y } = toriiSpot();
-    this.camTarget.setPosition(x, y);
-    this.followCamera(1);
+    this.moveCameraToScreen(true); // 集合した場所の画面を、スライドせずに映す
     for (const e of this.pates) {
       this.syncPate(e, 0);
       e.view.setVisible(true).setAlpha(1);
@@ -2411,9 +2407,7 @@ export class FieldScene extends Phaser.Scene {
   }
 
   private updateCameraFollow(): void {
-    const { x, y } = this.listenerPos();
-    this.camTarget.setPosition(x, y - 20);
-    this.followCamera(0.2);
+    this.moveCameraToScreen(false);
   }
 
   /** スパイ用のボタン：スキャンとイタズラ（左、スティックの上） */
@@ -2487,8 +2481,7 @@ export class FieldScene extends Phaser.Scene {
       if (target) this.witnessed = { spy: this.spyEntity.pawn, target };
     }
     const me = this.listenerPos();
-    const d = Math.hypot(ev.at.x - me.x, ev.at.y - me.y);
-    const volume = this.isPlayerSpy ? 1 : Math.max(0, 1 - d / BOT.hearRadius) ** 2;
+    const volume = this.isPlayerSpy ? 1 : hearVolume(me, ev.at);
     const delayMs = Math.max(0, ev.time - heard) * 1000;
     this.time.delayedCall(delayMs, () => {
       if (ev.kind === 'scanFail') {
@@ -2678,16 +2671,24 @@ export class FieldScene extends Phaser.Scene {
   }
 
   /**
-   * カメラが目印（自分のパテ・土の精）を追いかける。lerp：1 ならすぐ、小さいほどゆっくり近づく。
-   * 採取場の端より外は映さない。カメラは左上を基準に拡大しているので、スクロールの位置は自分で計算する
+   * カメラを、目印（自分のパテ・土の精）のいる画面に合わせる。instant ならすぐ、そうでなければ
+   * 隣の画面に入ったときだけ SCREEN_VIEW.slideSeconds でスライドする（境目で行ったり来たりしてもガタつかないように、少し入ってから）
    */
-  private followCamera(lerp: number): void {
+  private moveCameraToScreen(instant: boolean): void {
+    const pos = this.listenerPos();
+    const next = instant ? screenOf(pos) : nextScreen(this.screenCell, pos, SCREEN_VIEW.switchMargin);
+    const cur = this.screenCell;
+    if (!instant && cur && cur.col === next.col && cur.row === next.row) return;
+    this.screenCell = next;
+    const o = screenOrigin(next, gameMap().world);
     const cam = this.cameras.main;
-    const world = gameMap().world;
-    const tx = Phaser.Math.Clamp(this.camTarget.x - SCREEN.width / 2, 0, world.width - SCREEN.width);
-    // 下は、地図の端より少し下まで動ける（いちばん下にある物が、画面下のボタンに隠れないように）
-    const ty = Phaser.Math.Clamp(this.camTarget.y - SCREEN.height / 2, 0, world.height - SCREEN.height + world.cameraBottomPad);
-    cam.setScroll(cam.scrollX + (tx - cam.scrollX) * lerp, cam.scrollY + (ty - cam.scrollY) * lerp);
+    this.camTween?.stop();
+    this.camTween = null;
+    if (instant) {
+      cam.setScroll(o.x, o.y);
+      return;
+    }
+    this.camTween = this.tweens.add({ targets: cam, scrollX: o.x, scrollY: o.y, duration: SCREEN_VIEW.slideSeconds * 1000, ease: 'Sine.InOut' });
   }
 
   /** 計算した位置と歩行状態を絵に反映する */
@@ -2726,14 +2727,10 @@ export class FieldScene extends Phaser.Scene {
     e.nameTag.setPosition(x, y - PateView.height - 34).setDepth(y + 1).setAlpha(seen).setVisible(seen > 0);
   }
 
-  /** その場所が、いま見える範囲にどれだけ入っているか（1 = はっきり見える、0 = 見えない） */
+  /** その場所が、いま映している画面の中か（1 = 見える、0 = 見えない）。同じ画面なら遠くても全員見える */
   private visibility(x: number, y: number): number {
-    // 土の精は漂っている位置から、近くのパテが見える
-    if (this.spirit) {
-      const me = this.listenerPos();
-      const d = Math.hypot(x - me.x, y - me.y);
-      return Phaser.Math.Clamp((VISION.radius - d) / VISION.pateFade, 0, 1);
-    }
-    return seeAmount(this.player, { x, y }, this.audio.heardTime());
+    const cell = this.screenCell ?? screenOf(this.listenerPos());
+    const at = screenOf({ x, y });
+    return at.col === cell.col && at.row === cell.row ? 1 : 0;
   }
 }

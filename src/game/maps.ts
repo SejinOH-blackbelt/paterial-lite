@@ -50,8 +50,8 @@ export interface MapExit extends MapPlace {
 export interface GameMap {
   id: MapId;
   name: string;
-  /** 地図ぜんたいの広さと、カメラが下の端より下まで動ける幅 */
-  world: { width: number; height: number; cameraBottomPad: number };
+  /** 地図ぜんたいの広さ（画面 360×640 ずつに区切って映す） */
+  world: { width: number; height: number };
   /** 歩ける四角（この外には出られない。walk がある地図は、さらに walk の決まりで歩ける場所だけ） */
   field: { left: number; right: number; top: number; bottom: number };
   zones: readonly MapZone[];
@@ -92,7 +92,7 @@ const rect = (x: number, y: number, w: number, h: number): Point[] => [
 export const CLASSIC_MAP: GameMap = {
   id: 'classic',
   name: 'いつもの採取場',
-  world: { width: WORLD.width, height: WORLD.height, cameraBottomPad: WORLD.cameraBottomPad },
+  world: { width: WORLD.width, height: WORLD.height },
   field: { left: FIELD.left, right: FIELD.right, top: FIELD.top, bottom: FIELD.bottom },
   zones: ZONES.map((z) => ({ element: z.element, name: z.name, polygon: rect(z.x, z.y, z.w, z.h), label: { x: z.x + z.w / 2, y: z.y + 18 } })),
   spotSites: SPOT.sites,
@@ -128,7 +128,7 @@ const [islandTorii, islandGear, islandKettle] = MAP_LANDMARKS;
 export const ISLAND_MAP: GameMap = {
   id: 'island',
   name: '五つ浜',
-  world: { ...MAP_WORLD, cameraBottomPad: WORLD.cameraBottomPad },
+  world: { ...MAP_WORLD },
   field: { left: 0, top: 0, right: MAP_WORLD.width, bottom: MAP_WORLD.height },
   zones: ELEMENT_ZONES,
   spotSites: SWITCH_CANDIDATES.map(({ x, y, element }) => ({ x, y, zone: element })),
