@@ -17,7 +17,7 @@
 
 - 公開中：https://sejinoh-blackbelt.github.io/paterial-lite/ （main に push すると GitHub Actions がテスト → ビルド → GitHub Pages に公開。テストが1つでも落ちたら公開されない）。**main と公開ページは同じ版**（最後の push は「パテの絵を Codex の採用イラストに差し替える」959abeb）。
 - 中継サーバー（友達と遊ぶ用）：Render の無料 Web サービス「paterial-lite-relay」（https://paterial-lite-relay.onrender.com ）。中身は `server/`。しばらく使わないと眠り、起きるまで1分ほど。**最新の版が反映済み**（試合の合間の「再募集（reopen）」に返事が返ることを確かめた）。
-- 自動テスト 357 件すべて成功、ビルドも成功（screen-rooms ブランチ）。ゲームの版（`config.ts` の `NET.version`）は **15**（main と公開ページは 14 のまま）。**ルールや通信の中身を変えたら NET.version を1つ上げる**（ちがう版のスマホどうしは遊べず、読みこみ直しを案内する）。
+- 自動テスト 356 件すべて成功、ビルドも成功（screen-rooms ブランチ）。ゲームの版（`config.ts` の `NET.version`）は **15**（main と公開ページは 14 のまま）。**ルールや通信の中身を変えたら NET.version を1つ上げる**（ちがう版のスマホどうしは遊べず、読みこみ直しを案内する）。
 - 開発ステップ：M0〜M9 済み。**M10（マップ選び・祠の置き場所・試合の長さ）も実装済み**。残りは**スマホでの試し遊び**。M11（なりすまし）は、やり方を相談してから。
 
 ### 作業用フォルダとブランチ（Orca で複数のチャットが同時に作業している）
