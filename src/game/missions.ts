@@ -4,7 +4,7 @@
 // ・スパイは「本当にやる」か「ふりをする」を選べる。ふりはスイッチが入らない（資源も使わない）
 // ・プレイヤーはミニゲームを遊ぶ。Botは決まった時間がたつと終わる（ときどきまちがえて、やり直す）
 
-import { AFFINITY, FACILITY, MATCH, MISSION_BOT, RITE, SPOT, VISION } from './config';
+import { AFFINITY, FACILITY, MATCH, MISSION_BOT, RITE, SPOT } from './config';
 import { gameMap, type MapFacility } from './maps';
 import { isRite, missionComplete, missionType, spotNear, type Board, type MissionInst } from './board';
 import { affinity, type Affinity } from './elements';
@@ -211,8 +211,8 @@ export function finishMission(h: Harvester, board: Board, now: number): MissionE
   if (t.element) h.held[t.element] = Math.max(0, h.held[t.element] - t.needPerSpot);
   spot.on = true;
   spot.credit = task.credit;
-  // 雷のミッションでスイッチを入れると、しばらく視界がまるくなる（暗闇が晴れる）
-  if (t.element === 'thunder') h.lightUntil = now + VISION.lightSeconds;
+  // 雷のミッションでスイッチを入れると、その瞬間の全員の位置が地図全体で分かる（画面に縮小図が出る）
+  if (t.element === 'thunder') h.thunderScanAt = now;
   return ev;
 }
 

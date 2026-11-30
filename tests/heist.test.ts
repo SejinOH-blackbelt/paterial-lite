@@ -31,6 +31,9 @@ const put = (p: Pawn, x: number, y: number) => {
   p.h.walker.target = null;
 };
 
+/** p とは別の画面の場所（見えない場所） */
+const elsewhere = (p: { x: number; y: number }) => ({ x: p.x < 360 ? 600 : 100, y: p.y < 640 ? 1000 : 300 });
+
 /** いつも 0 を返す乱数（アラートが「鳴る」側に倒れる）と、いつも 0.999 の乱数（鳴らない側） */
 const ring = () => 0;
 const quiet = () => 0.999;
@@ -249,7 +252,7 @@ describe('市民Bot：気づく・追いかける', () => {
     const { m, spy } = setup();
     put(spy, m.treasure.vault.x, m.treasure.vault.y);
     steal(m, spy, 10, ring);
-    updateAwareness(m, 10);
+    updateAwareness(m);
     expect(m.knowsStolen.size).toBe(5);
     expect(m.knowsStolen.has(spy)).toBe(false);
   });
@@ -258,12 +261,12 @@ describe('市民Bot：気づく・追いかける', () => {
     const { m, spy, pawns } = setup();
     put(spy, m.treasure.vault.x, m.treasure.vault.y);
     steal(m, spy, 10, quiet);
-    // 1番は宝物庫の手前で、宝物庫のほうを向いている（見える）。ほかは遠く
-    put(pawns[1], m.treasure.vault.x, m.treasure.vault.y + 60);
+    // 1番は宝物庫と同じ画面にいる（見える）。ほかは別の画面
+    put(pawns[1], m.treasure.vault.x, m.treasure.vault.y + 20);
     faceTo(pawns[1].h.walker, 'up');
-    for (const p of pawns.slice(2, 5)) put(p, 650, 1150);
-    put(pawns[0], 650, 1150);
-    updateAwareness(m, 11);
+    const away = elsewhere(m.treasure.vault);
+    for (const p of [pawns[0], ...pawns.slice(2, 5)]) put(p, away.x, away.y);
+    updateAwareness(m);
     expect([...m.knowsStolen]).toEqual([pawns[1]]);
   });
 
@@ -271,9 +274,9 @@ describe('市民Bot：気づく・追いかける', () => {
     const { m, spy, pawns } = setup();
     put(spy, m.treasure.vault.x, m.treasure.vault.y);
     steal(m, spy, 10, ring);
-    updateAwareness(m, 10);
+    updateAwareness(m);
     const bot = pawns[1];
-    put(bot, spy.h.walker.pos.x, spy.h.walker.pos.y + 80);
+    put(bot, spy.h.walker.pos.x, spy.h.walker.pos.y + 20);
     faceTo(bot.h.walker, 'up');
     let chasing: Pawn | null = null;
     let t = 10;
@@ -282,8 +285,9 @@ describe('市民Bot：気づく・追いかける', () => {
       chasing = botChaseTarget(m, bot, t, 0.1, createRng(i));
     }
     expect(chasing).toBe(spy);
-    // 見えない場所へ（遠く）。少しのあいだは追いかけ続け、見失ってしばらくするとあきらめる
-    put(spy, 650, 1150);
+    // 見えない場所へ（別の画面）。少しのあいだは追いかけ続け、見失ってしばらくするとあきらめる
+    const gone = elsewhere(bot.h.walker.pos);
+    put(spy, gone.x, gone.y);
     expect(botChaseTarget(m, bot, t + 1, 0.1, ring)).toBe(spy);
     expect(botChaseTarget(m, bot, t + TREASURE.botChaseMemory + 1, 0.1, ring)).toBeNull();
   });

@@ -38,8 +38,8 @@ export interface PawnWire {
   ms: number[];
   /** 体の向きの角度（ラジアン。視界の扇の向き） */
   hd: number;
-  /** 視界がまるい残りの秒数（雷のミッションのあと。なければ 0）。スマホごとに時計がちがうので残り秒数で送る */
-  lt: number;
+  /** 雷のスイッチを入れてから何秒たったか（まだなら -1）。スマホごとに時計がちがうので、たった秒数で送る */
+  ts: number;
 }
 
 /** 親機 → みんな：試合のようす */
@@ -142,7 +142,7 @@ export function pawnToWire(h: Harvester, walking: boolean, now = 0): PawnWire {
     e: ELEMENTS.indexOf(h.element),
     ms: [...h.missions],
     hd: Math.round(h.walker.heading * 100) / 100,
-    lt: Math.max(0, Math.round((h.lightUntil - now) * 10) / 10),
+    ts: Number.isFinite(h.thunderScanAt) ? Math.max(0, Math.round((now - h.thunderScanAt) * 10) / 10) : -1,
   };
 }
 
@@ -171,7 +171,7 @@ export function applyWireToPawn(h: Harvester, w: PawnWire, makeSession: (pointId
   if (typeof w.e === 'number' && ELEMENTS[w.e]) h.element = ELEMENTS[w.e];
   if (Array.isArray(w.ms)) h.missions = w.ms.filter((n) => typeof n === 'number');
   if (typeof w.hd === 'number') h.walker.heading = w.hd;
-  if (typeof w.lt === 'number') h.lightUntil = w.lt > 0 ? now + w.lt : -Infinity;
+  if (typeof w.ts === 'number') h.thunderScanAt = w.ts >= 0 ? now - w.ts : -Infinity;
   return w.w === 1;
 }
 

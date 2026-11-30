@@ -198,7 +198,7 @@ describe('Botの疑い度', () => {
     faceTo(pawns[2].h.walker, 'up');
     const ev = prank(m.spy, m.pawns.map((p) => p.h), SPY.prankStartDelay)!;
     observeSpyEvent(m, ev);
-    const call = botWantsToReport(m, SPY.prankStartDelay, 130);
+    const call = botWantsToReport(m, SPY.prankStartDelay);
     expect(call?.caller).toBe(pawns[2]);
     startMeeting(m, call!.caller, 'report', call!.body, 21);
     expect(botVote(m, pawns[2], createRng(1))).toBe(spy);
@@ -216,6 +216,9 @@ describe('Botの疑い度', () => {
     spy.h.walker.pos = { x: 200, y: 300 };
     pawns[1].h.walker.pos = { x: 230, y: 300 };
     pawns[2].h.walker.pos = { x: 200, y: 360 };
+    // 3番・4番は別の画面にいて、イタズラを見ていない
+    pawns[3].h.walker.pos = { x: 200, y: 900 };
+    pawns[4].h.walker.pos = { x: 500, y: 300 };
     const ev = prank(m.spy, m.pawns.map((p) => p.h), SPY.prankStartDelay)!;
     observeSpyEvent(m, ev);
     startMeeting(m, pawns[2], 'report', pawns[1].h, 21);

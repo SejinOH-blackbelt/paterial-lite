@@ -55,7 +55,7 @@ export function greetKing(m: MatchState, by: Pawn, now: number): GreetEvent | nu
   const off = by.isSpy;
   if (off) {
     for (const o of m.pawns) {
-      if (o === by || o.isSpy || away(o) || !canSee(o.h, at, now)) continue;
+      if (o === by || o.isSpy || away(o) || !canSee(o.h, at)) continue;
       addSuspicion(m, o, by, GREET.sawOddBow, at);
     }
   }

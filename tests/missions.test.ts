@@ -126,13 +126,13 @@ describe('スイッチのミッション', () => {
     expect(h.walker.facing).toBe('right');
   });
 
-  it('雷のスイッチを入れると、しばらく視界がまるくなる', () => {
+  it('雷のスイッチを入れると、その時刻が残る（地図全体の一瞬スキャン）', () => {
     const board = buildBoard({ types: ['thunder'], pairs: [[0, 1]], sites: [[0, 1, 2]] });
     const h = atSpot(board, 0, 0, 0, 'thunder');
     h.held.thunder = 9;
     startMission(h, board, [h], 0, createRng(1), null);
     finishMission(h, board, 50);
-    expect(h.lightUntil).toBeGreaterThan(50);
+    expect(h.thunderScanAt).toBe(50);
   });
 });
 

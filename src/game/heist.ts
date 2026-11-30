@@ -147,12 +147,12 @@ export function stopAndSearch(m: MatchState, by: Pawn, target: Pawn, now: number
  * 盗まれたことに気づいた市民を増やす。毎コマ呼ぶ（ひとりのときと親機だけ）。
  * アラートが鳴っていれば全員が気づく。鳴っていなければ、扉があいた宝物庫が視界に入った市民だけが気づく
  */
-export function updateAwareness(m: MatchState, now: number): void {
+export function updateAwareness(m: MatchState): void {
   const t = m.treasure;
   if (!t.stolen) return;
   for (const p of m.pawns) {
     if (p.isSpy || p.h.frozen || m.knowsStolen.has(p)) continue;
-    if (t.alarmAt !== null || canSee(p.h, t.vault, now)) m.knowsStolen.add(p);
+    if (t.alarmAt !== null || canSee(p.h, t.vault)) m.knowsStolen.add(p);
   }
 }
 
@@ -168,7 +168,7 @@ export function botChaseTarget(m: MatchState, p: Pawn, now: number, dt: number, 
     m.chasers.delete(p);
     return null;
   }
-  const sees = canSee(p.h, carrier.h.walker.pos, now);
+  const sees = canSee(p.h, carrier.h.walker.pos);
   const last = m.chasers.get(p);
   if (last !== undefined) {
     if (sees) m.chasers.set(p, now);

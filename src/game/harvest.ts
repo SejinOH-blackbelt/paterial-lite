@@ -41,8 +41,8 @@ export interface Harvester {
   possess: Possession | null;
   /** 依代の祠から追い出されて、この時刻まで入れない */
   shrineLockUntil: number;
-  /** この時刻まで視界がまるい（雷のミッションを終えたあと） */
-  lightUntil: number;
+  /** 雷のスイッチを入れた時刻（その瞬間、地図全体の縮小図で全員の位置が分かる。まだなら -Infinity） */
+  thunderScanAt: number;
 }
 
 /** 採取場の素材ポイントの残りの量（全員で共有する） */
@@ -74,7 +74,7 @@ export function createHarvester(walker: Walker, element: ElementId = 'earth', mi
     aim: null,
     possess: null,
     shrineLockUntil: -Infinity,
-    lightUntil: -Infinity,
+    thunderScanAt: -Infinity,
   };
 }
 

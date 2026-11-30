@@ -19,8 +19,10 @@ import {
   updateScan,
 } from '../src/game/spy';
 import { createSpyBotMind, landmarkSpot, updateSpyBot } from '../src/game/spyBot';
+import { screenOf, screenOrigin } from '../src/game/screens';
 
 const [karakuri, torii] = LANDMARKS;
+
 const at = (x: number, y: number) => createHarvester(createWalker({ x, y }));
 
 describe('スパイ', () => {
@@ -73,13 +75,14 @@ describe('スパイ', () => {
     expect(allScanned(s)).toBe(true);
   });
 
-  it('スキャンの瞬間に近くにいたパテは向きに関係なく目撃し、遠くのパテは目撃しない', () => {
+  it('スキャンの瞬間に同じ画面にいたパテは向きに関係なく目撃し、隣の画面のパテはすぐそばでも目撃しない', () => {
     const spy = at(torii.x, torii.y + 20);
-    const near = at(torii.x + 60, torii.y + 20);
-    faceTo(near.walker, 'left'); // スパイのほうを向いている
-    const back = at(torii.x - 70, torii.y + 20);
+    const o = screenOrigin(screenOf(spy.walker.pos), { width: 10000, height: 10000 });
+    const near = at(o.x + 20, o.y + 600); // 同じ画面の遠くのすみ
+    faceTo(near.walker, 'left');
+    const back = at(o.x + 30, torii.y + 20);
     faceTo(back.walker, 'left'); // スパイに背中を向けている
-    const far = at(torii.x + 200, torii.y + 200);
+    const far = at(o.x + 365, torii.y + 20); // 隣の画面（スパイのすぐそば）
     const s = createSpyState(spy, 0, createRng(1));
     startScan(s, 0);
     const ev = updateScan(s, [spy, near, back, far], SPY.scanSeconds)!;

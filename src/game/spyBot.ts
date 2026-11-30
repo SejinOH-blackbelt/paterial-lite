@@ -4,7 +4,7 @@
 // ・試合の途中から、目撃者がいないときだけイタズラ（置物にする）をする
 // ・M10：名物をいくつかスキャンしたら（または残り時間が少なくなったら）宝物庫へ行き、誰も見ていなければ宝を盗んで、近い出口へ逃げる
 
-import { SCAN_GAME, SPY, SPY_BOT } from './config';
+import { SCAN_GAME, SPY_BOT } from './config';
 import { gameMap } from './maps';
 import { updateBot, type Bot, type BotTapEvent } from './bot';
 import type { Board } from './board';
@@ -77,13 +77,13 @@ export function updateSpyBot(
   const h = bot.h;
   const out: SpyBotResult = { taps: [], spyEvents: [] };
   // 見ているパテ（前を向いて、こちらが視界に入っている）。後ろからなら気づかれない
-  const watchers = () => watchersOf(all, h.walker.pos, SPY.witnessRadius, [h], now);
+  const watchers = () => watchersOf(all, h.walker.pos, [h]);
 
   // イタズラ：試合の途中から、近くに相手がいて、ほかに見ている人がいないときだけ（1秒ごとに考える）
   if (now >= mind.nextPrankRoll) {
     mind.nextPrankRoll = now + 1;
     const target = prankTarget(spy, all, now);
-    const lonely = target && watchersOf(all, h.walker.pos, SPY.witnessRadius, [h, target], now).length === 0;
+    const lonely = target && watchersOf(all, h.walker.pos, [h, target]).length === 0;
     if (lonely && rng() < SPY_BOT.prankChancePerSecond) {
       const ev = prank(spy, all, now);
       if (ev) out.spyEvents.push(ev);

@@ -152,7 +152,7 @@ export function updateScan(s: SpyState, all: readonly Harvester[], now: number):
   if (!success) {
     // 失敗：その名物は、しばらくスキャンできない。「ブブー」と鳴るので近くにいれば気づく
     s.failed.set(l.id, now + SPY.scanFailLockSeconds);
-    const ev: SpyEvent = { kind: 'scanFail', time: now, at: { ...h.walker.pos }, landmarkId: l.id, witnesses: watchersOf(all, h.walker.pos, SPY.witnessRadius, [h], now) };
+    const ev: SpyEvent = { kind: 'scanFail', time: now, at: { ...h.walker.pos }, landmarkId: l.id, witnesses: watchersOf(all, h.walker.pos, [h]) };
     s.log.push(ev);
     return ev;
   }
@@ -164,7 +164,7 @@ export function updateScan(s: SpyState, all: readonly Harvester[], now: number):
     time: now,
     at: { ...h.walker.pos },
     landmarkId: l.id,
-    witnesses: watchersOf(all, h.walker.pos, SPY.witnessRadius, [h], now),
+    witnesses: watchersOf(all, h.walker.pos, [h]),
   };
   s.log.push(ev);
   return ev;
@@ -200,7 +200,7 @@ export function prank(s: SpyState, all: readonly Harvester[], now: number): SpyE
     time: now,
     at: { ...s.spy.walker.pos },
     target,
-    witnesses: watchersOf(all, s.spy.walker.pos, SPY.witnessRadius, [s.spy, target], now),
+    witnesses: watchersOf(all, s.spy.walker.pos, [s.spy, target]),
   };
   s.log.push(ev);
   return ev;

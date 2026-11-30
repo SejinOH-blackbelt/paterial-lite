@@ -1,14 +1,14 @@
 // 1試合のルール（ミッション・国の仕事ゲージ・勝敗・呼び出し・会議・投票・罰金と賠償・Botの疑い度）。
 // 画面表示（Phaser）には依存しません。
 
-import { BOT, KING_ORDER, MATCH, MISS_SOUND, RITE, SUPPORT, SUSPICION } from './config';
+import { KING_ORDER, MATCH, MISS_SOUND, RITE, SUPPORT, SUSPICION } from './config';
 import { gameMap } from './maps';
 import { boardGauge, isRite, missionComplete, type Board } from './board';
 import { createFieldState, giveHeld, takeHeld, totalHeld, type FieldState, type Harvester } from './harvest';
 import { facilityById, facilityNear, facilityStand, type MissionEvent } from './missions';
 import { faceTo, type Point } from './movement';
 import { createRng, type Rng } from './random';
-import { canSee } from './vision';
+import { canHear, canSee } from './vision';
 import { createSpyState, patchSize, type SpyEvent, type SpyState } from './spy';
 import { botTreasurePlan, createTreasure, nearExit, type TreasurePlan, type TreasureState } from './treasure';
 import { carrierPawn, depart } from './heist';
@@ -548,18 +548,18 @@ export function observeSpyEvent(m: MatchState, ev: SpyEvent): void {
       if (p) addSuspicion(m, p, spyPawn, amount, ev.at);
     }
   } else {
-    // 失敗の「ブブー」は、聞こえる距離にいれば気づく
+    // 失敗の「ブブー」は、聞こえる所（同じ画面か隣の画面）にいれば気づく
     for (const p of m.pawns) {
-      if (!p.h.frozen && p !== spyPawn && dist(p.h.walker.pos, ev.at) <= BOT.hearRadius) addSuspicion(m, p, spyPawn, SUSPICION.heardScanFail, ev.at);
+      if (!p.h.frozen && p !== spyPawn && canHear(p.h, ev.at)) addSuspicion(m, p, spyPawn, SUSPICION.heardScanFail, ev.at);
     }
   }
 }
 
-/** スパイが採取して「コツッ」と鳴ったとき：近くのBotの疑いが少し上がる */
+/** スパイが採取して「コツッ」と鳴ったとき：聞こえる所（同じ画面か隣の画面）のBotの疑いが少し上がる */
 export function observeKotsu(m: MatchState): void {
   const spyPawn = m.pawns.find((p) => p.isSpy)!;
   for (const p of m.pawns) {
-    if (!p.h.frozen && p !== spyPawn && dist(p.h.walker.pos, spyPawn.h.walker.pos) <= BOT.hearRadius * 0.6) {
+    if (!p.h.frozen && p !== spyPawn && canHear(p.h, spyPawn.h.walker.pos)) {
       addSuspicion(m, p, spyPawn, SUSPICION.heardKotsu, spyPawn.h.walker.pos);
     }
   }
@@ -587,7 +587,7 @@ export function observeFake(m: MatchState, ev: MissionEvent): void {
   if (!who) return;
   for (const p of m.pawns) {
     if (p === who || p.h.frozen || p.isSpy) continue;
-    if (dist(p.h.walker.pos, ev.at) <= BOT.hearRadius && canSee(p.h, ev.at, ev.time)) addSuspicion(m, p, who, SUSPICION.sawFake, ev.at);
+    if (canSee(p.h, ev.at)) addSuspicion(m, p, who, SUSPICION.sawFake, ev.at);
   }
 }
 
@@ -597,7 +597,7 @@ export function observePatch(m: MatchState, now: number, dt: number): void {
   const size = patchSize(m.spy, now);
   for (const p of m.pawns) {
     // 塗りムラは、スパイが視界に入っているときだけ見える
-    if (!p.h.frozen && p !== spyPawn && dist(p.h.walker.pos, spyPawn.h.walker.pos) <= SUSPICION.patchSeeRadius && canSee(p.h, spyPawn.h.walker.pos, now)) {
+    if (!p.h.frozen && p !== spyPawn && dist(p.h.walker.pos, spyPawn.h.walker.pos) <= SUSPICION.patchSeeRadius && canSee(p.h, spyPawn.h.walker.pos)) {
       addSuspicion(m, p, spyPawn, SUSPICION.sawPatchPerSecond * (size / 4) * dt, spyPawn.h.walker.pos);
     }
   }
@@ -608,13 +608,13 @@ export function observePatch(m: MatchState, now: number, dt: number): void {
  * ・イタズラを目撃したBot、または置物を見つけたBot（少し間をおいて）は呼び出す（スパイBotは呼ばない）
  * 呼び出すBotがいれば、そのBotと見つけた置物を返す。
  */
-export function botWantsToReport(m: MatchState, now: number, visionRadius: number): { caller: Pawn; body: Harvester } | null {
+export function botWantsToReport(m: MatchState, now: number): { caller: Pawn; body: Harvester } | null {
   if (m.phase !== 'play') return null;
   for (const p of m.pawns) {
     if (p.isPlayer || p.isSpy || p.h.frozen) continue;
-    // 近くの置物が見えるようになったら気づく
+    // 同じ画面の置物が見えるようになったら気づく
     const body = m.pawns.find(
-      (o) => o.h.frozen && !m.known.has(o.h) && dist(o.h.walker.pos, p.h.walker.pos) <= visionRadius * 0.8 && canSee(p.h, o.h.walker.pos, now),
+      (o) => o.h.frozen && !m.known.has(o.h) && canSee(p.h, o.h.walker.pos),
     );
     if (!body) {
       m.spotted.delete(p);
